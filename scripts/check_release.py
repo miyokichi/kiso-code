@@ -1,0 +1,345 @@
+"""Verify a local Kiso release end to end without contacting model servers.
+
+Run this only on a trusted build, since the checks execute its packaged code.
+Python itself is sufficient for a zipapp and source release. A wheel check uses
+pip plus the same build tools used to make the wheel. --tests runs the bundled
+test suite in the extracted source directory.
+"""
+
+from __future__ import annotations
+
+import argparse
+import email
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import tomllib
+import urllib.parse
+import zipfile
+from pathlib import Path, PurePosixPath
+
+
+def verify(flag, detail):
+    if not flag:
+        raise RuntimeError(str(detail))
+
+
+def run(cmd, *, cwd, env=None, timeout=60):
+    proc = subprocess.run(
+        [str(x) for x in cmd],
+        check=False,
+        cwd=cwd,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        timeout=timeout,
+        encoding="utf-8",
+        errors="replace",
+    )
+    verify(proc.returncode == 0, (cmd, proc.returncode, proc.stderr[-1500:], proc.stdout[-1200:]))
+    return proc.stdout
+
+
+def checksums(directory):
+    result = {}
+    for line in (directory / "SHA256SUMS.txt").read_text(encoding="ascii").splitlines():
+        checksum, sep, name = line.partition("  ")
+        verify(sep and re.fullmatch(r"[a-f0-9]{64}", checksum), line)
+        verify(
+            name in ("kiso.pyz", "kiso-code-source.zip")
+            or re.fullmatch(r"kiso_code-[0-9.]+-py3-none-any\.whl", name),
+            name,
+        )
+        verify(name not in result, name)
+        path = directory / name
+        verify(
+            hashlib.sha256(path.read_bytes()).hexdigest() == checksum, f"Digest mismatch: {name}"
+        )
+        with zipfile.ZipFile(path) as archive:
+            verify(archive.testzip() is None, name)
+            verify(len(set(archive.namelist())) == len(archive.namelist()), "Duplicate zip entry")
+            for item in archive.infolist():
+                rel = PurePosixPath(item.filename)
+                verify(
+                    not rel.is_absolute() and ".." not in rel.parts and "\\" not in item.filename,
+                    item,
+                )
+                verify(
+                    not set(rel.parts).intersection(
+                        {".git", "__pycache__", ".env", "credentials.json"}
+                    ),
+                    item,
+                )
+                if name == "kiso-code-source.zip":
+                    verify(rel.parts[0] == "kiso-code", rel)
+                if name == "kiso.pyz":
+                    verify(
+                        (rel.parts[0] == "kiso" and rel.suffix == ".py")
+                        or str(rel) == "__main__.py",
+                        rel,
+                    )
+        result[name] = checksum
+    verify(
+        len(result) in (2, 3) and {"kiso.pyz", "kiso-code-source.zip"} <= result.keys(),
+        "Incomplete build",
+    )
+    return result
+
+
+def docs(src):
+    count = 0
+    snippets = []
+    for file in src.rglob("*.md"):
+        data = file.read_text(encoding="utf-8")
+        for block in re.findall(r"^```python\n(.*?)\n```$", data, flags=re.MULTILINE | re.DOTALL):
+            compile(block, str(file), "exec")
+            if file in (src / "README.md", src / "docs/SDK.md"):
+                snippets.append(block)
+        for link in re.findall(r"\[[^\]\n]*\]\(([^)\s]+)\)", data):
+            uri = urllib.parse.urlsplit(link)
+            if not uri.scheme and uri.path:
+                target = (file.parent / urllib.parse.unquote(uri.path)).resolve()
+                verify(
+                    target.is_relative_to(src) and target.exists(),
+                    f"{file.name}: broken link {link}",
+                )
+                count += 1
+        for block in re.findall(r"^```json\n(.*?)\n```$", data, flags=re.MULTILINE | re.DOTALL):
+            try:
+                json.loads(block)
+            except ValueError as exc:
+                raise RuntimeError(f"{file}: invalid JSON example") from exc
+    for file in [*src.rglob("*.json"), *src.rglob("*.jsonl")]:
+        data = file.read_text(encoding="utf-8")
+        for line in data.splitlines() if file.suffix == ".jsonl" else [data]:
+            if line.strip():
+                json.loads(line)
+    print("Documentation, JSON examples and", count, "local links OK", flush=True)
+    with tempfile.TemporaryDirectory(prefix="kiso-examples-") as folder:
+        folder = Path(folder)
+        repo = folder / "project"
+        repo.mkdir()
+        (repo / "README.md").write_text("Test fixture\n", encoding="utf-8")
+        env = {
+            k: os.environ[k] for k in ("PATH", "SYSTEMROOT", "LANG", "TMPDIR") if k in os.environ
+        }
+        env.update(
+            {
+                "PYTHONPATH": str(src),
+                "PYTHONUTF8": "1",
+                "KISO_HOME": str(folder / "state"),
+                "HOME": str(folder),
+                "USERPROFILE": str(folder),
+            }
+        )
+        py = [sys.executable, "-B", "-S"]
+        files = sorted((src / "examples").glob("*.py"))
+        for block in snippets:
+            run([*py, "-c", block], cwd=repo, env=env)
+        for path in files:
+            run([*py, path], cwd=repo, env=env)
+        print(f"{len(snippets)} Python snippets and {len(files)} example programs OK", flush=True)
+
+
+def smoke(directory, src, base, version):
+    temp = base / "independent"
+    temp.mkdir()
+    repo = temp / "project"
+    repo.mkdir()
+    home = temp / "private"
+    pyz = directory / "kiso.pyz"
+    python = [sys.executable, "-I", "-S", pyz]
+
+    def cli(*args):
+        return run([*python, "--home", home, "--cwd", repo, "--bare", *args], cwd=temp)
+
+    verify(version in cli("--version"), "Version mismatch")
+    help_item = json.loads(cli("help", "Edit", "--output-format", "json"))[0]
+    verify(
+        "file_path" in help_item["required"] and help_item["name"] == "Edit",
+        "Invalid offline help",
+    )
+    demo = cli("--demo", "-p", "--no-session-persistence", "--output-format", "json", "一覧")
+    verify("offline demo" in json.loads(demo)["result"], demo)
+    verify(not (home / "sessions.sqlite3").exists(), "Private mode persisted its conversation")
+    verify(
+        json.loads(cli("doctor", "--demo"))["dependencies"] == [], "Unexpected Python dependencies"
+    )
+    local = json.loads(
+        cli(
+            "doctor",
+            "--local-models-only",
+            "--backend",
+            "ollama",
+            "--base-url",
+            "http://127.0.0.1:11434",
+        )
+    )
+    verify(local["local_models_only"] and local["endpoint"] == "http://127.0.0.1:11434", local)
+    first = json.loads(
+        cli(
+            "--script",
+            src / "examples/edit.jsonl",
+            "-p",
+            "--name",
+            "trial",
+            "--output-format",
+            "json",
+            "--permission-mode",
+            "dontAsk",
+            "--allowed-tools",
+            "Edit(/hello.py)",
+            "edit",
+        )
+    )
+    file = repo / "hello.py"
+    verify(not first["permission_denials"] and not first["is_error"], first)
+    verify(file.read_bytes() == "print('こんにちは')\n".encode(), file)
+    second = json.loads(
+        cli("--resume", "trial", "--demo", "--tools", "", "-p", "--output-format", "json", "follow")
+    )
+    verify(first["session_id"] == second["session_id"] and "follow" in second["result"], second)
+    cp = json.loads(cli("rewind", "trial", "--demo"))[-1]
+    patch = json.loads(cli("diff", "--resume", "trial", str(cp["idx"]), "--output-format", "json"))
+    verify("こんにちは" in patch["files"][0]["diff"], patch)
+    command = ["rewind", "trial", str(cp["idx"]), "both", "--demo"]
+    preview = json.loads(cli(*command))
+    verify(preview["dry_run"] and file.exists(), preview)
+    # Keep flags out of positional argument parsing for the final apply.
+    applied = json.loads(cli(*command, "apply"))
+    verify(not applied["dry_run"] and not file.exists(), applied)
+    fixture = temp / "structured.jsonl"
+    fixture.write_text(json.dumps({"text": '{"status":"ok"}'}) + "\n", encoding="utf-8")
+    schema = {
+        "type": "object",
+        "required": ["status"],
+        "properties": {"status": {"type": "string", "pattern": "^ok$"}},
+    }
+    structured = json.loads(
+        cli(
+            "--script",
+            fixture,
+            "--json-schema",
+            json.dumps(schema),
+            "-p",
+            "--output-format",
+            "json",
+            "report",
+        )
+    )
+    verify(structured["structured_output"] == {"status": "ok"}, structured)
+    bg = json.loads(cli("--bg", "--demo", "--tools", "", "background"))
+    events = cli("attach", bg["session_id"], "--output-format", "stream-json")
+    final = json.loads(events.splitlines()[-1])
+    verify(
+        final["type"] == "result" and not final["is_error"] and "background" in final["result"],
+        final,
+    )
+    verify(json.loads(cli("agents", "--output-format", "json"))[0]["state"] == "completed", bg)
+    print(
+        "Isolated zipapp: offline run, edit, backend switch, rewind, schema and worker OK",
+        flush=True,
+    )
+
+
+def wheel(path, base, version):
+    with zipfile.ZipFile(path) as z:
+        filename = next(name for name in z.namelist() if name.endswith(".dist-info/METADATA"))
+        meta = email.message_from_bytes(z.read(filename))
+        verify(
+            not meta.get_all("Requires-Dist") and meta["Version"] == version,
+            "Unexpected wheel metadata",
+        )
+    target = base / "installed"
+    run(
+        [
+            sys.executable,
+            "-m",
+            "pip",
+            "--disable-pip-version-check",
+            "install",
+            "--no-compile",
+            "--no-index",
+            "--no-deps",
+            "--target",
+            target,
+            path,
+        ],
+        cwd=base,
+    )
+    env = {
+        **os.environ,
+        "PYTHONPATH": str(target),
+        "PYTHONNOUSERSITE": "1",
+        "KISO_HOME": str(base / "wheel-state"),
+    }
+    entry = target / ("Scripts/kiso.exe" if os.name == "nt" else "bin/kiso")
+    data = run(
+        [
+            entry,
+            "--bare",
+            "--demo",
+            "--no-session-persistence",
+            "--tools",
+            "",
+            "-p",
+            "wheel",
+            "--output-format",
+            "json",
+        ],
+        cwd=base,
+        env=env,
+    )
+    verify("wheel" in json.loads(data)["result"], data)
+    loc = run(
+        [sys.executable, "-S", "-c", "import kiso; print(kiso.__file__)"], cwd=base, env=env
+    ).strip()
+    verify(Path(loc).resolve().is_relative_to(target), loc)
+    print("Offline wheel install and console entry point OK", flush=True)
+
+
+def verify_release(directory, tests=False):
+    directory = directory.resolve(strict=True)
+    expected = checksums(directory)
+    wheels = [directory / name for name in expected if name.endswith(".whl")]
+    print("SHA-256 and ZIP integrity OK", flush=True)
+    with tempfile.TemporaryDirectory(prefix="kiso-release-") as folder:
+        base = Path(folder).resolve()
+        with zipfile.ZipFile(directory / "kiso-code-source.zip") as z:
+            z.extractall(base)
+        src = base / "kiso-code"
+        version = tomllib.loads((src / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+            "version"
+        ]
+        docs(src)
+        run([sys.executable, "-S", "scripts/compat.py", "--check"], cwd=src)
+        smoke(directory, src, base, version)
+        for path in wheels:
+            wheel(path, base, version)
+        out = base / "rebuild"
+        run(
+            [sys.executable, "scripts/build.py", "--out", out, *(["--wheel"] if wheels else [])],
+            cwd=src,
+        )
+        verify(
+            checksums(out) == expected,
+            "The clean rebuild differed. Check Python, zlib and build tool versions.",
+        )
+        print("All artifacts reproduced byte-for-byte from the source bundle", flush=True)
+        if tests:
+            run([sys.executable, "-S", "-m", "unittest", "discover", "-q"], cwd=src, timeout=240)
+            print("Extracted source tests OK", flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "directory", type=Path, nargs="?", default=Path(__file__).resolve().parents[1] / "dist"
+    )
+    parser.add_argument("--tests", action="store_true")
+    args = parser.parse_args()
+    verify_release(args.directory, args.tests)

@@ -1,0 +1,398 @@
+"""Japanese descriptions for the local CLI and generated reference.
+
+One line per canonical entry. Names and parameters are checked against the
+runtime registries by scripts/compat.py. This data never enters a model prompt.
+"""
+
+SLASH = """
+help [検索語]  コマンド、オプション、ツール、フックの使い方を検索する
+clear [旧会話名]  今の会話を残して新しい会話を開始する
+resume [IDまたは名前]  会話を選んで再開する。引数なしで一覧を表示する
+sessions  現在のプロジェクトの会話を一覧表示する
+rename [名前]  今の会話の名前を表示または変更する
+branch [新しい名前]  会話履歴を複製し、分岐した側に移る
+fork [依頼]  会話を分岐し、指定した依頼を新しい側で実行する
+export [保存先]  履歴を Markdown または .jsonl に書き出す。既存のファイルは上書きしない
+copy [何件前]  回答を新しい順に 1 から選びクリップボードにコピーする。利用できない場合は表示する
+rewind [番号] [files/chat/both]  検査点を一覧表示する。番号や復元範囲を指定すると確認後に戻す。全画面では選択画面を開く
+undo [番号]  確認後にファイル変更を戻す。引数なしで直近の検査点を使う
+compact [残したい内容]  会話を要約し、後続の依頼で使う文脈を短くする
+recap  モデルに進捗と残作業を短く尋ねる
+context  推定トークン数、内訳、文脈長、自動要約のしきい値を表示する
+btw 質問  今の会話を参照してツールなしで別の質問に答える。回答を本筋の履歴に加えない
+goal [目標またはclear]  目標を設定して作業を開始する。clear で解除する
+loop [間隔] [依頼]  セッション中の反復を予約する。例は /loop 5m 進捗確認。中止は /loop cancel ID
+timers  セッション内のタイマーを一覧表示する
+background 依頼  保存可能な会話をローカルの別プロセスに引き継ぐ
+restart  セッションを保存し、設定を読み直して再開する
+exit  対話を終了する
+model [接続先:ID、名前、--id ID]  現在のモデルを確認または変更する。全画面では選択画面を開く。--id は接続先を維持して ID を渡す
+backend [名前]  接続方式またはプロファイルを選択する。履歴も新しい送信先に渡る
+models [list 検索語、show 名前]  登録済みの接続先を確認する。list のときだけサーバーにモデル一覧を問い合わせる
+effort [レベル]  推論量の指定を表示または変更する。auto で指定を解除する
+autocompact [auto/off/数値]  自動要約の設定を変更する。数値は 256 以上のトークン数
+output-style [名前]  出力スタイルの一覧を確認し、セッションで使うスタイルを選ぶ
+usage  会話全体と直近の依頼のトークン使用量と推定費用を表示する
+status  接続先、モデル、許可モード、作業場所、MCP の状態を確認する
+advisor [モデルまたはoff]  別のモデルに相談する Advisor ツールを設定する
+fast [on/off]  Anthropic 互換モデルの高速モード指定を切り替える。利用可否と料金は接続先に依存する
+init [補足]  プロジェクトを調査し、CLAUDE.md の作成や改善をモデルに依頼する
+add-dir [パス]  ツールに許可する作業範囲を一覧表示または追加する
+cd [パス]  許可範囲内で作業ディレクトリを変更する。引数なしでルートに戻る
+memory [メモ]  読み込んだ指示やメモを確認し、メモを記録する
+diff [session [検査点] または git [基準]]  Git 差分を確認する。session で会話内のファイル編集をまとめて、または依頼ごとに確認する
+review [--base 参照 または --session [検査点]] [--fix]  Git 差分または会話内の編集をモデルがレビューする。--fix では修正を依頼する
+verify [確認事項]  変更をテストし、結果と確認できていない点を報告させる
+simplify [対象]  変更箇所の重複と複雑さを調べ、振る舞いを保ちながら改善させる
+run [補足]  アプリの起動手順を調査し、ビルドと起動確認を依頼する
+commit [補足]  意図した変更だけを含むローカルコミットを依頼する。外部への push は指示しない
+plan [依頼]  計画モードで調査する。解除は /mode default または計画の承認
+mode [モード]  許可モードを確認または変更する
+permissions [allow/ask/deny 規則]  ツール規則を一覧表示し、今のセッションに規則を追加する
+sandbox [on/off]  シェル用の Linux 隔離設定を確認または変更する。bubblewrap が必要
+
+agents [検索語]  子エージェントの種類と現在のメンバーを表示する
+subtask 依頼  子エージェントにバックグラウンドで調査や作業を依頼する
+list-agents [検索語]  エージェントの種類と現在のメンバーを確認する
+send 宛先 本文  同じチームのメンバーにメッセージを渡す
+workflows  検出されたワークフロー名を表示する
+workflow 名前 [引数]  JSON の手順または信頼した JS ワークフローを実行する
+skills [検索語]  手動起動できるスキルの名前と説明を表示する
+reload-skills  ユーザーとプロジェクトのスキルや指示文書を再走査する
+plugin [検索語]  読み込んだプラグインを確認する。登録操作は kiso plugin で行う
+reload-plugins  プラグインを再読込し、MCP と言語サーバーの構成を反映する
+mcp [enable/disable/reconnect 名前]  MCP サーバーを一覧表示し、有効化、無効化、再接続する。all で全件を指定する
+hooks [検索語]  登録したフックをイベントごとに数える
+tools [検索語]  現在のモードと許可範囲で利用できるツール名を表示する
+ide [enable/disable/reconnect]  設定した IDE 連携または言語サーバーを確認・操作する
+chrome [enable/disable/reconnect]  設定した Chrome 向け MCP ブリッジを確認・操作する
+import 移行元 [オプション]  他の開発ツールからの設定取り込みを事前確認する。明示した場合だけコピーする
+suggestions [show/save/dismiss ID]  拡張候補の確認や却下、スキル草案の保存を行う
+tasks [検索語]  タスク、バックグラウンド処理、タイマーをまとめて確認する
+stop ID  バックグラウンド処理またはタイマーを止める
+notifications  未読の処理結果とチャンネル通知を取り出す
+task [件名]  タスクを一覧表示し、件名があれば新しい項目を作る
+config [設定名]  読み込んだ設定とその出所を表示する。共有前に機密情報を再確認する
+doctor  モデル接続の設定、利用可能な外部プログラム、環境を診断する
+theme [名前]  表示設定を切り替える。plain で端末の色を無効にする
+color [名前]  端末の色を切り替える。plain で無効にする
+focus  端末でツール実行の途中表示を減らす設定を切り替える
+vim  通常端末の入力方式を vi と emacs の間で切り替える
+statusline  現在のステータス行を表示する。設定したコマンドを実行する場合がある
+keybindings  現在の端末で使えるキー操作を表示する。全画面では keybindings.json の割り当てや警告も確認できる
+debug  端末での詳細出力を切り替える
+insights  プロジェクトのローカル履歴から使用状況を集計する
+artifacts  作業ディレクトリ直下の読み取り可能な HTML ファイルを列挙する
+security-review [対象]  読み取り専用で、変更に伴う入力や機密情報の扱いをレビューさせる
+batch 依頼  作業を分割し、必要に応じて子エージェントで処理するよう依頼する
+ultrareview [基準ブランチ]  ローカル差分を複数の観点から子エージェントにレビューさせ、指摘を照合する
+deep-research 質問  一次資料、独立した事例、反例を分担して調べ、結果を照合する
+tui [classic/fullscreen]  通常端末と全画面の切り替え。全画面には対応端末と curses が必要
+scroll-speed [1〜50]  全画面表示でのスクロール量を変更する
+skill-doctor  読み込んだスキルの状態、制約、警告を確認する
+fewer-permission-prompts  現在の許可規則と確認回数を減らすための情報を確認する
+privacy-settings  送信先、永続化、信頼状態、有効な外部連携を確認する
+tags [キー=値 またはclear]  セッションのラベルを表示、追加、消去する
+pr [番号、URL、clear]  この会話に PR の識別子を関連付ける。外部への書き込みは行わない
+pr-comments [番号またはURL]  設定した PR、または GitHub CLI で選んだ PR のコメントとチェックを確認する。モデルには渡さない
+changelog  Kiso の版とリリース概要を表示する
+remote-control [ポート]  通常端末からローカルブラウザの操作画面を起動する
+remote-env [名前]  自分で登録したリレー接続先を確認または選択する
+teleport [会話ID]  設定済みのリレーから会話を一覧表示または取り込み、再開する
+auto-mode-setup [説明]  自動判定の状態を確認し、同意後にセッション用の環境説明を追加する
+bug [説明]  不具合報告用のローカルファイルを確認後に保存する。送信しない
+feedback [説明]  提案と診断情報を確認後にローカル保存する。送信しない
+heapdump  Python のオブジェクト種別ごとの件数と GC 統計を確認後に保存する
+login  端末から現在の接続先のキーを読み、ローカルの平文ファイルに保存する
+logout  現在の接続先の保存済みキーを削除する。環境変数とサーバーのキーは残る
+powerup [項目]  モデル変更、レビュー、エージェントなどの練習用コマンドを表示する
+project [名前またはclear]  会話にローカルのプロジェクト名を設定または解除する
+rate-limit-options  再試行回数、代替モデル、選択できるプロファイルを確認する
+schedule [操作]  セッション内の cron を管理する。list、add、once、update、run、cancel に対応
+setup-bedrock 名前 リージョン モデル  Bedrock の接続設定を作り、確認後に保存する
+setup-vertex 名前 リージョン プロジェクト モデル  Vertex AI の接続設定を作り、確認後に保存する
+terminal-setup  対応する通常端末で、このセッションに改行用のキー設定を加える
+voice [once/off]  設定した文字起こしコマンドを確認後に起動し、送信前に入力を確認する
+claude-approvals  権限の設定や承認の流れを調べる
+artifact-capabilities  ローカルの成果物の形式や検証手順を検討する
+artifact-diagramming  SVG 図と説明文を作成する
+dataviz  数値を検証してグラフと表を作る
+design  画面や複数の表示状態の試作を作る
+design-sync  既存の UI 部品やデザイン規則を一覧化する
+slides  ブラウザで操作できる HTML スライドを作る
+whiteboard  データを保存できるローカルのホワイトボードを作る
+motion  オリジナルのブラウザアニメーションを作る
+plugin-authoring  ローカルプラグインを作り、検証する
+workflow-authoring  子エージェントの作業をまとめるワークフローを作る
+run-skill-generator  プロジェクトの起動と検証に使うスキルを作る
+update-config  設定変更を検討し、小さな差分での適用を依頼する
+eval-builder  レビューの正確さを評価するための試験を作る
+claude-api  Anthropic Messages API 向けコードの開発・移行を行う
+claude-in-chrome  自分で設定したブラウザ連携を使い、画面操作を確認する
+team-onboarding  リポジトリ内の根拠に基づく ONBOARDING.md をローカルで作る
+ship  レビュー、テスト、PR の準備を行い、外部への反映前に確認を求める
+steward  設定された開発用 CLI で PR のチェックと指摘を一度確認し、修正案を作る
+"""
+
+TOOLS = """
+Read  ファイル、画像、PDF、ノートブック、ディレクトリを読む。行番号は 1 から始まる
+Write  ファイルを作成する。既存ファイルの上書きには事前の読み取りが必要
+Edit  読み取ったファイル内の一致する文字列を置換する。通常は 1 か所だけを指定する
+MultiEdit  同じファイルに対する複数の置換を順に検証してからまとめて書き込む
+NotebookEdit  Jupyter のセルを ID または 0 からの番号で選び、挿入・削除・置換する
+Glob  ファイル名のパターンで検索する。**/ は 0 階層以上に一致する
+Grep  ファイル内容を Python 正規表現で検索し、パス、行、件数を返す
+Bash  作業ディレクトリでシェルを起動する。タイムアウトはミリ秒
+PowerShell  pwsh でコマンドを実行する。タイムアウトはミリ秒
+REPL  Node.js でツールを呼び出す JavaScript を実行する。明示的な有効化が必要
+Monitor  コマンドを裏で実行し、出力行を通知として取り込む
+TaskOutput  バックグラウンド処理の状態と出力を取得する。待ち時間はミリ秒
+TaskStop  コマンド、監視、子エージェントの処理を止める
+TaskCreate  共有タスクを作成する
+TaskList  共有タスクの担当者、状態、依存関係を確認する
+TaskGet  タスク ID で詳細を取得する
+TaskUpdate  タスクの進捗、担当、依存関係を更新する
+TodoWrite  共有のチェックリストを書き換える
+EnterPlanMode  変更を制限した計画モードに入る。設定があれば計画用モデルに切り替える
+ExitPlanMode  実装計画を提示し、編集開始の承認を求める
+AskUserQuestion  ユーザーに 4 件までの質問を提示し、回答を受け取る
+WebFetch  公開 URL からテキストを取得する。取得結果は外部由来の情報として扱う
+CodeHost  利用者が固定した PR の状態を取得する。投稿、スレッド解決、失敗した CI の再実行は明示的な有効化と操作ごとの承認が必要
+WebSearch  Web 検索を行いタイトルや要約、URL を取得する。検索サービスの制限を受ける
+LSP  設定した言語サーバーに定義や参照などを問い合わせる。位置指定は 1 から始まる
+Skill  名前でスキルを読み、手順を会話に取り込む
+ListSkills  モデルから呼び出せるスキルと説明を調べる
+SearchSkills  インストール済みのスキルを検索する
+ListPlugins  現在読み込まれているプラグインを一覧表示する
+SearchPlugins  設定したローカルカタログでプラグインを検索する
+ListConnectors  設定済み MCP サーバーの接続状態を確認する
+SearchMcpRegistry  登録した MCP カタログを検索する
+SuggestConnectors  接続候補をユーザーに示す。自動では有効化しない
+SuggestPluginInstall  ローカルカタログからプラグインを提案する。インストールには別操作が必要
+SuggestSkills  利用者が起動できるスキルを提案する
+propose_skills  新しい手動起動用スキルの草案を提案する。保存はユーザーが決める
+MemoryRead  プロジェクトの永続メモを取得する
+MemoryWrite  後の会話でも使うプロジェクト情報を保存する。機密情報を記録しない
+Agent  独立した文脈で子エージェントに作業を依頼する
+Advisor  設定した別モデルにツールなしで相談する
+ListAgents  子エージェントの種類と現在のメンバーを表示する
+SendMessage  チーム内の名前または ID を指定してメッセージを送る
+SubagentHandback  子エージェントが作業を終えて親に結果を返す
+ReadNotifications  未読のメッセージやバックグラウンドの結果を受け取る
+Workflow  独立した子エージェントの手順を並行して実行し、結果をまとめる
+EnterWorktree  独立した Git 作業ツリーを作って移動する
+ExitWorktree  元の作業場所に戻る。既定では作業ツリーを保持する
+CronCreate  5 項目の cron 式で対話セッション内の実行を予約する
+ScheduleWakeup  秒数を指定して 1 回限りの通知を予約する
+CronList  セッション内の予定を取得する
+CronDelete  予約を ID で取り消す
+ListMcpResourcesTool  MCP サーバーが公開するリソースを列挙する
+ReadMcpResourceTool  サーバー名と URI で MCP リソースを読み込む
+WaitForMcpServers  MCP の接続状態と検出したツールを表示する
+McpEvents  バッファーに届いた MCP の通知を受け取る
+ToolSearch  キーワードまたは select:名前 でツールを選び、後続の要求で定義を使えるようにする
+ReportFindings  コードレビューの指摘を構造化データで返す
+PushNotification  ローカルの利用者に通知を表示する
+Artifact  既存の HTML をローカル成果物として提示する。アップロードはしない
+SendUserFile  作業範囲内のファイルをローカルパスで提示する。アップロードはしない
+EndConversation  最終メッセージを返して現在の依頼を終了する
+"""
+
+HOOKS = """
+SessionStart  セッションを新規開始または再開したとき
+Setup  初期化やメンテナンスの指定があるとき
+InstructionsLoaded  プロジェクト指示やルールを読み込んだとき
+UserPromptSubmit  ユーザーの依頼を受け付けたとき
+UserPromptExpansion  スキルなどの手順を入力として展開したとき
+PreSkillShellCommand  スキル内のシェル展開を実行する前
+MessageDisplay  モデルの回答本文が表示対象になったとき
+PreToolUse  ツールの実行前。入力を変更した場合は再検査する
+PermissionRequest  操作の承認を求めるとき
+PostToolUse  ツールの実行が成功した後
+PostToolUseFailure  ツールの実行に失敗した後
+PostToolBatch  同じ応答のツール呼び出しを一通り処理した後
+PermissionDenied  ツール操作が拒否されたとき
+Notification  ユーザーに通知を表示するとき
+SubagentStart  子エージェントの開始時
+SubagentStop  子エージェントの終了時
+TaskCreated  タスクを作成するとき
+TaskCompleted  タスクを完了するとき
+Stop  モデルが依頼を完了しようとするとき
+StopFailure  エラーにより依頼が中断されたとき
+Interrupt  処理の中断時
+TeammateIdle  チームメンバーの待機時
+ConfigChange  設定やスキルのファイルの変更を検知したとき
+CwdChanged  作業ディレクトリが変わったとき
+DirectoryAdded  作業範囲にディレクトリが追加されたとき
+FileChanged  監視対象のファイル変更を検知したとき
+WorktreeCreate  Git 作業ツリーを作成するとき
+WorktreeRemove  Git 作業ツリーを削除するとき
+PreCompact  会話の要約を開始する前
+PostCompact  会話の要約が完了した後
+PreModelSwitch  接続先やモデルを切り替える前。拒否または確認を求められる
+PostModelSwitch  接続先やモデルを切り替えた後
+SessionEnd  セッションを終了するとき
+Elicitation  MCP サーバーが利用者に情報の入力を求めたとき
+ElicitationResult  MCP の入力依頼に対する回答が決まったとき
+"""
+
+CLI = """
+help [検索語]  実行方法と日本語の機能別ヘルプを調べる。設定やプロジェクトを読み込まない
+version  Kiso の版番号を表示する
+run [依頼]  通常の対話または非対話処理を開始する。管理コマンド名で始まる入力にも使える
+doctor  現在のモデル設定、環境、利用できる補助プログラムを診断する
+auth [status/login/logout]  選んだ接続先の認証状態を表示し、キーを保存または削除する
+models [操作]  モデルとプロファイルを管理する。list、show、add、default、remove に対応
+config  有効な設定と読み込み元を表示する
+trust  現在のプロジェクトの実行設定を信頼する。内容を確認してから使う
+untrust  保存したプロジェクトの信頼を解除する
+sessions  プロジェクト内のセッション ID と名前を一覧表示する
+history [会話ID]  保存した会話の記録を表示する
+export 会話ID [出力先]  会話をローカルの Markdown または .jsonl に書き出す
+rewind 会話ID [検査点] [chat/files/both] [apply]  検査点と変更範囲を確認する。適用には範囲指定と末尾の apply が必要
+agents  バックグラウンドセッションの一覧と状態を確認する
+logs 会話ID  バックグラウンドセッションのログを表示する
+attach 会話ID  バックグラウンドセッションの終了まで追跡し、端末では対話を再開する
+stop 会話ID  バックグラウンドセッションに停止を要求する
+kill 会話ID  stop と同じ停止要求を送る
+respawn 会話ID  停止しているワーカーの依頼を再実行する。副作用も再実行され得る
+rm 会話ID  停止したセッションをワーカー一覧から外す。履歴とログは残る
+purge [オプション]  プロジェクトの履歴の削除範囲を確認し、明示した場合だけ適用する
+auto-mode 操作  自動モードの既定値、構成、指針の検査、リセットを扱う
+mcp [操作]  MCP の登録、接続確認、OAuth 認可や解除、サーバーとしての起動を行う
+plugin [操作]  プラグインの作成、検証、登録、解除、マーケットプレイス管理を行う
+plugins [操作]  plugin と同じローカルのプラグイン管理を行う
+tools  現在の設定で使えるツール名を表示する。JSON では定義も表示する。設定した MCP に接続する
+skills  スキルと説明を一覧表示する。設定した MCP に接続する
+import 移行元 [オプション]  Claude、Codex、Gemini、Cursor の設定取り込みを検討する
+diff [基準]  Git 差分を表示する。diff --resume 会話名 [検査点] で Git を使わずに会話内の編集差分を調べる
+pr-comments [番号またはURL]  設定した PR のコメントと CI 結果をモデルなしで確認する。codeHost 未設定時は GitHub CLI を使う
+worktree [list/add/remove] [名前]  Git の作業ツリーを一覧表示、作成、削除する
+init [補足]  モデルにプロジェクト指示の作成や改善を依頼する
+review [対象]  Git 差分をモデルにレビューさせる。レビュー用のオプションは -- に続ける
+ultrareview [基準]  複数の子エージェントにレビューを依頼する
+serve [オプション]  認証用トークンを必要とするローカルの操作画面を起動する
+remote-control [オプション]  serve と同じローカルの操作画面を起動する
+rc [オプション]  remote-control の短縮形
+relay  信頼した標準入出力接続で Kiso の依頼を受ける
+remote-diff 会話ID  自分で設定したリレーのセッションから差分を取得する
+"""
+
+OPTIONS = """
+help  引数一覧を表示して終了する
+version  Kiso の版を表示して終了する
+print_mode  対話を開かずに依頼を処理する。標準入力のテキストも受け付ける
+cwd  作業を始めるディレクトリ
+home  ユーザー設定、履歴、ローカル認証情報の保管場所
+backend  API 方式または名前付きプロファイルを選ぶ
+model  モデル ID、別名、プロファイル名、接続先:ID のいずれかを指定する
+literal_model  モデル名を接続先や別名として展開せず、指定したサーバーの ID として使う
+base_url  接続先 API のベース URL。OpenAI 互換では通常 /v1 まで指定する
+api_key_env  API キーを格納する環境変数の名前。空文字列で既定の認証を外す
+fallback_model  一時障害などで使う代替モデル。繰り返し指定でき、履歴も代替先に送られる
+plan_model  計画モード中だけ使うモデルまたはプロファイル
+plan_mode_instructions  計画モード中のモデルに渡す追加の指示
+no_stream  モデルから生成結果をまとめて受け取る
+tool_format  サーバーのツール呼び出し形式を選ぶ。通常は native
+strip_thinking  応答を一度保持し、先頭の think ブロックを取り除く
+effort  対応するモデルに推論量を指定する
+max_tokens  モデル呼び出し 1 回の最大出力トークン数
+context_window  文脈長を設定する。自動要約と Ollama の num_ctx に使う
+temperature  モデルの生成温度を指定する
+max_turns  依頼のモデル呼び出しループに上限を設定する
+max_budget_usd  単価を設定したモデルで費用の上限を米ドルで指定する。実請求の上限は保証しない
+prices  100 万トークンごとの入出力単価をカンマ区切りで指定する。キャッシュ読込、書込の順で追加可能
+timeout  モデル通信のタイムアウトを秒で指定する
+retries  一時的な通信障害等の再試行回数
+autocompact  自動要約を auto、off、またはトークン数で指定する
+script  JSON または JSON Lines の固定応答を順に使い、モデルなしでハーネスを試す
+demo  推論を行わない一覧取得などのオフラインデモを使う
+betas  対応する Messages API にベータ機能名を指定する
+advisor  相談用の別モデルを指定し、Advisor を有効にする
+latest  同じプロジェクトの最新の会話を再開する
+resume  会話の ID または名前を指定して再開する
+from_pr  指定した PR に関連付けたローカルの会話を再開する
+fork_session  保存済みの会話を複製して分岐先で再開する
+allow_account_switch  保存時と異なる accountId を明示的に許可する。接続先の変更は別途検査する
+link_pr  会話に PR 番号または URL を関連付ける
+metadata  秘密情報を含まない会話用ラベルを追加する
+session_id  新規のセッション ID を指定する
+name  会話名を指定する
+no_session_persistence  会話と検査点の保存にメモリ上の DB を使う
+worktree  新しい Git 作業ツリーで開始する
+tmux  対話用の作業ツリーを tmux で開く
+teammate_mode  チームメンバーの表示方式を選択する
+background  別プロセスで依頼を開始し、セッション ID を返す
+execute  バックグラウンドで指定の外部コマンドを実行する。--bg が必要
+background_timeout  バックグラウンド作業の完了を待つ秒数
+remote_control  ローカルの操作画面を開始する
+desktop  デスクトップ向けにローカルブラウザの操作画面を開始する
+remote_control_session_name_prefix  ローカル操作画面用のセッション名に接頭辞を付ける
+cloud  自分で設定した外部の Kiso リレーに依頼する
+environment  使用する Kiso リレーの構成名
+ref  許可された外部リレーで作業ツリーを作る Git 参照
+correlation_id  リレーへの依頼を識別する ID
+teleport  リレーの会話を一覧表示またはローカルに取り込む
+port  ローカル操作画面のポート。0 で空きポートを選ぶ
+agent  指定したエージェント定義で会話を開始する
+agents  エージェント定義を JSON またはファイルで追加する
+max_depth  子エージェントの入れ子の深さを制限する
+output_style  回答のスタイルを選ぶ
+system_prompt  既定のシステム指示を指定した文字列で置き換える
+system_prompt_file  指定した UTF-8 ファイルで既定のシステム指示を置き換える
+system_prompt_snapshot  システム指示の固定部分を保存し、再開時にも利用する設定
+exclude_dynamic_system_prompt_sections  作業場所やメモ等をシステム指示から分離して最初の入力に移す
+append_system_prompt  メインのシステム指示に文字列を加える
+append_system_prompt_file  メインのシステム指示に UTF-8 ファイルの内容を加える
+append_subagent_system_prompt  子エージェントの指示に文字列を加える
+append_subagent_system_prompt_file  子エージェントの指示に UTF-8 ファイルの内容を加える
+
+settings  追加で読み込む設定を JSON またはファイルで指定する。実行設定を含むため信頼できるものだけ使う
+setting_sources  自動設定の読み込み元を user、project、local からカンマ区切りで選ぶ
+trust_project  今回に限りプロジェクトの実行設定を信頼する。先に内容を確認する
+bare  自動設定、プロジェクト指示、スキル、保存済みキー等を読み込まない。履歴保存は別に制御する
+safe_mode  プロジェクトの自動設定や指示、フック、MCP、プラグイン等を止める
+restricted  シェル、Web、LSP、MCP などのツールを制限する。ファイルの編集やモデルへの送信は可能
+local_models_only  組み込みのモデル API の接続先を 127.0.0.1 と [::1] に限定し、クライアントからのリレー推論を止める
+sandbox  Bash を Linux の bubblewrap 内で実行する。隔離できない場合は拒否する
+code_mode  Node.js 22.13 以降の JavaScript REPL ツールを有効にする
+add_dir  ファイル操作を認めるディレクトリを追加する。複数回指定できる
+permission_mode  確認と実行権限の初期モードを選ぶ
+dangerously_skip_permissions  bypassPermissions で開始する。通常の確認が省略されるため隔離済みの環境向け
+allow_dangerously_skip_permissions  対話中に /mode bypassPermissions を選べるようにする
+allow  指定した操作を事前に許可する。例は Read や Bash(git status)
+deny  指定した操作を拒否する。例は Bash や Read(./secret/**)
+ask_tools  指定した操作を実行する前に確認する
+require_tools  本体の依頼中に成功が必要なツール名を指定する。権限は増えない
+tools  利用対象をカンマ区切りで絞る。default で既定、空文字列で無効
+permission_prompt_tool  許可判断を委ねる MCP ツール名、または標準入出力で確認する stdio を指定する
+permission_prompts  確認方法を標準の対話、拒否、標準入出力から選ぶ。stdio は stream-json の入出力が必要
+mcp_config  信頼する MCP サーバー設定を JSON またはファイルで加える
+strict_mcp_config  他の設定からの MCP サーバー追加を制限する
+channels  受信を許可する MCP チャンネルを明示する
+dev_channels  開発用の MCP チャンネルからメッセージを受け取る。信頼できるサーバーに限定する
+chrome  設定済みの Chrome 用 MCP ブリッジを使うかどうかを選ぶ
+ide  設定済みの IDE ブリッジまたは単一の LSP に接続する
+plugin_dir  信頼するローカルのプラグインを追加する
+plugin_dir_no_mcp  MCP サーバー定義を除いてローカルのプラグインを加える。フック等は有効
+plugin_url  HTTPS の ZIP を一時プラグインとして信頼し読み込む。末尾に #sha256=ハッシュ を指定できる
+disable_slash_commands  スラッシュコマンドの解釈を止める
+init  初期化用の Setup フックを実行してからセッションを始める
+init_only  初期化用のフックを実行し、通常のモデル依頼を始めず終了する
+maintenance  保守用の Setup フックを実行してからセッションを始める
+input_format  標準入力を通常のテキストか改行区切りの SDK メッセージとして読む
+await_initialize  信頼した標準入力から最初に SDK の initialize 要求を受け取る。入出力とも stream-json が必要
+initialize_fields  initialize 要求の settings をセッション作成前に読み込む。--await-initialize が必要
+output_format  結果をテキスト、JSON、または改行区切りのイベントで出力する
+json_schema  最終回答の JSON Schema を直接、またはファイルで指定する
+include_partial_messages  stream-json 出力に生成途中のイベントを含める
+replay_user_messages  入力したユーザーメッセージを出力イベントにも含める
+forward_subagent_text  子エージェントのテキストを親側に転送する
+include_hook_events  フックの実行イベントを出力に含める
+prompt_suggestions  追加のモデル呼び出しで次の依頼を提案する。-p --output-format stream-json --verbose が必要
+verbose  実行の詳細を出力する
+debug  診断イベントをユーザー用ディレクトリの debug.jsonl に追記する
+debug_file  診断イベントを指定ファイルに追記する。機微な内容が含まれ得る
+plain  端末での文字色の装飾を止める
+tui  端末の表示を通常の対話か全画面から選ぶ。全画面には対話端末が必要
+"""

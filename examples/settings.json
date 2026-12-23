@@ -1,0 +1,46 @@
+{
+  "backend": "local",
+  "profiles": {
+    "local": {
+      "backend": "ollama",
+      "model": "qwen3:8b",
+      "baseUrl": "http://127.0.0.1:11434",
+      "contextWindow": 16384,
+      "maxTokens": 4096,
+      "options": {"num_ctx": 16384},
+      "prices": [0, 0]
+    },
+    "studio": {
+      "backend": "openai",
+      "model": "local-model",
+      "baseUrl": "http://127.0.0.1:1234/v1",
+      "apiKeyEnv": "",
+      "contextWindow": 16384,
+      "maxTokens": 2048,
+      "streamUsage": false,
+      "prices": [0, 0]
+    },
+    "messages": {
+      "backend": "anthropic",
+      "model": "claude-sonnet-4-6",
+      "apiKeyEnv": "ANTHROPIC_API_KEY"
+    },
+    "responder": {
+      "backend": "responses",
+      "model": "gpt-5",
+      "apiKeyEnv": "OPENAI_API_KEY"
+    },
+    "google": {
+      "backend": "gemini",
+      "model": "gemini-2.5-flash",
+      "apiKeyEnv": "GEMINI_API_KEY"
+    }
+  },
+  "permissions": {
+    "defaultMode": "default",
+    "allow": ["Bash(pwd)", "Bash(git status --short)"],
+    "ask": ["Edit(/pyproject.toml)"],
+    "deny": ["Read(**/.env)", "Read(**/.env.*)", "Read(**/credentials.json)"]
+  },
+  "compactTools": true
+}

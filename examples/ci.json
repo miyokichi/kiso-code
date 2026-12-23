@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "defaultMode": "dontAsk",
+    "disableBypassPermissionsMode": "disable",
+    "deny": ["Read(**/.env*)", "Read(**/*.key)", "Read(**/private/**)", "Edit", "Bash", "PowerShell", "REPL", "mcp__*"]
+  },
+  "autoMemoryEnabled": false,
+  "maxTurns": 12
+}

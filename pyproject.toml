@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=65"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kiso-code"
+version = "0.1.0"
+description = "Model-independent terminal coding agent and Python harness"
+requires-python = ">=3.11"
+readme = "README.md"
+dependencies = []
+
+[project.scripts]
+kiso = "kiso.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["kiso*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

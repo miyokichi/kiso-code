@@ -1,0 +1,7 @@
+{
+  "parallelism": 2,
+  "steps": [
+    {"agent": "qa", "prompt": "src/greeting.py の境界条件を調べてください。"},
+    {"agent": "Explore", "prompt": "greeting の利用箇所とテストを列挙してください。"}
+  ]
+}
