@@ -278,6 +278,52 @@ class LocalHTTP(unittest.TestCase):
     def setUp(self):
         self.server.requests = []
 
+    def test_only_selected_lines_cross_the_provider_boundary(self):
+        from kiso.agent import Agent, Options
+
+        message = {"role": "assistant", "content": "ok"}
+        content = [{"type": "text", "text": "ok"}]
+        replies = {
+            "openai": {"choices": [{"message": message, "finish_reason": "stop"}]},
+            "responses": {
+                "status": "completed",
+                "output": [{"type": "message", "content": [{"type": "output_text", "text": "ok"}]}],
+            },
+            "anthropic": {"type": "message", "content": content, "stop_reason": "end_turn"},
+            "gemini": {
+                "candidates": [{"content": {"parts": [{"text": "ok"}]}, "finishReason": "STOP"}]
+            },
+            "ollama": {"message": message, "done": True},
+        }
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True):
+            root = Path(tmp)
+            (root / "日本 語.py").write_text("omit_first\nselected_value\nomit_last\n")
+            config = Config.load(root, home=root / "state", bare=True)
+            for backend, reply in replies.items():
+                route = Route(
+                    backend, "mock", self.base, key="fixture-key", stream=False, retries=0
+                )
+                self.server.response = (200, "application/json", dumps(reply).encode())
+                for mode in ("excerpt", "literal", "detached"):
+                    with self.subTest(backend=backend, mode=mode):
+                        self.server.requests.clear()
+                        options = Options(persist=False, disable_file_mentions=mode == "literal")
+                        space = "　" if mode == "detached" else ""
+                        with Agent(config, route=route, options=options) as agent:
+                            result = agent.query(f'説明して @"日本 語.py"{space}#L2')
+                        if mode == "detached":
+                            self.assertTrue(result.is_error)
+                            self.assertFalse(self.server.requests)
+                            continue
+                        self.assertFalse(result.is_error, result.result)
+                        self.assertEqual(len(self.server.requests), 1)
+                        body = dumps(self.server.requests[0][2])
+                        self.assertIn("日本 語.py", body)
+                        self.assertIn("#L2", body)
+                        self.assertEqual("selected_value" in body, mode == "excerpt")
+                        for private in ("omit_first", "omit_last", "fixture-key"):
+                            self.assertNotIn(private, body)
+
     def test_bench_uses_real_http_adapters_and_detects_incomplete_edits(self):
         from kiso.bench import cases, trial
 

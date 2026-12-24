@@ -274,7 +274,7 @@ class Runner:
                 raise Denied("The code host target or operation changed. Request a fresh approval.")
         return args, prepared, pre.context
 
-    def call(self, call: Call, *, workflow_job=None, verification=False):
+    def call(self, call: Call, *, workflow_job=None, verification=False, excerpt=False):
         a = self.a
         name, args = call.name, call.arguments
         start = time.monotonic()
@@ -288,10 +288,12 @@ class Runner:
             }
         )
         try:
-            expected = args.copy() if verification else None
+            expected = args.copy() if verification or excerpt else None
             args, prepared, context = self._authorize(call, detached=workflow_job is not None)
             if verification and (name != "Bash" or name in self.custom or args != expected):
                 raise Denied("The verification command must run unchanged in the foreground")
+            if excerpt and (name != "Read" or name in self.custom or args != expected):
+                raise Denied("The requested file and lines must remain unchanged")
             a.check_cancelled()
             if workflow_job and workflow_job.cancel.is_set():
                 raise Cancelled("Workflow cancelled")
@@ -305,7 +307,17 @@ class Runner:
                 while owner.parent:
                     owner = owner.parent
                 owner.store.invalidate_check(owner.sid)
-            value = self.dispatch(name, args, prepared, call.id, workflow_job=workflow_job)
+            if excerpt:
+                from .references import excerpt as read_excerpt
+
+                value = read_excerpt(
+                    a.policy.resolve(args["file_path"]),
+                    args["offset"],
+                    args["limit"],
+                    budget=a.options.output_limit,
+                )
+            else:
+                value = self.dispatch(name, args, prepared, call.id, workflow_job=workflow_job)
             if isinstance(value, Output):
                 output = value
             else:
@@ -350,7 +362,10 @@ class Runner:
         if post.blocked:
             output.text += f"\nHook feedback: {post.reason}"
             output.error = True
-        output.text = clip(output.text, a.options.output_limit)
+        if excerpt and len(output.text) > a.options.output_limit:
+            output = Output("添付が出力上限を超えました。行の範囲を狭めてください", True)
+        else:
+            output.text = clip(output.text, a.options.output_limit)
         a.emit(
             {
                 "type": "tool_progress",

@@ -28,6 +28,32 @@ class SDK(unittest.IsolatedAsyncioTestCase):
         self.p = Path(temp.name)
         self.c = Config.load(self.p, home=self.p / "user")
 
+    async def test_local_navigation_undo_and_privacy(self):
+        code = self.p / "code.py"
+        code.write_text("x = 1\ndef func():\n    return x\n")
+        provider = Script(["ok"])
+        async with AsyncAgent(
+            self.c, route=self.c.route(backend="script"), provider=provider
+        ) as client:
+            symbols = await client.project_map("func", limit=2)
+            symbol = symbols["items"][0]
+            preview = await client.preview_file(symbol["path"], symbol["first"], symbol["last"])
+            self.assertEqual(preview["reference"], "@code.py#L2-L3")
+            self.assertFalse(provider.requests)
+            await client.query("inspect " + preview["reference"])
+            result = await client.search_history("inspect", current_only=True)
+            self.assertEqual(result["matches"][0]["snippet"], "inspect @code.py#L2-L3")
+            session = client.session
+            session.files.checkpoint = session.store.checkpoint(session.sid, "followup")
+            session.files.edit("Write", {"file_path": "note.md", "content": "test"})
+            plan = await client.undo_file("note.md")
+            self.assertTrue(plan["delete"])
+            self.assertEqual(len((await client.diff())["files"]), 1)
+            await client.undo_file("note.md", dry_run=False, revision=plan["revision"])
+            self.assertFalse((self.p / "note.md").exists())
+            self.assertTrue(code.exists())
+            self.assertEqual(len(provider.requests), 1)
+
     async def test_stream(self):
         it = query_stream(
             "test",

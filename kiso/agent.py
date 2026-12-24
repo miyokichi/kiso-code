@@ -24,6 +24,7 @@ from .mcp import MCP, configs
 from .memory import Memory
 from .permissions import Policy, Rule
 from .providers import ProviderError
+from .references import references
 from .routing import select as select_route
 from .schedule import Timers
 from .schema import check_schema, validate
@@ -65,6 +66,10 @@ class Agent:
 
         self.config = c = config or Config.load()
         self.options = o = options or Options()
+        self.file_mentions = not o.disable_file_mentions and not any(
+            str(c.getenv(key, "")).lower() in {"1", "true", "yes", "on"}
+            for key in ("KISO_DISABLE_FILE_MENTIONS", "CLAUDE_CODE_DISABLE_FILE_MENTIONS")
+        )
         if o.schema is not None:
             check_schema(o.schema)
         self.policy = policy or Policy(c)
@@ -796,23 +801,36 @@ class Agent:
             elif name in self.mcp.prompts:
                 prompt = self.mcp.prompt(name, args)
         # Expand exact, existing @path references; leave prose and email addresses alone.
-        refs = re.finditer(r'(?<!\S)@(?:"([^"\n]+)"|([^\s]+))', prompt) if manual else ()
         seen = set()
-        for match in refs:
-            value = match[1] or match[2]
-            if value in seen or len(seen) >= 12:
-                continue
-            seen.add(value)
+        ranged = False
+        for ref in references(prompt) if manual and self.file_mentions else ():
+            value = ref.path
+            strict = ref.first is not None
             if not self.policy.readable(value):
+                if strict:
+                    raise Denied(f"{ref.token} は添付できません。読み取り権限を確認してください")
                 continue
             p = self.policy.resolve(value)
-            if p.exists():
-                out = self.runner.call(Call("Read", {"file_path": str(p)}))
-                if not out.error:
-                    extras.append(f"Attached file {value}:\n{out.text}")
-                    media.extend(out.media)
+            key = p, ref.first, ref.last
+            if key in seen or (not strict and not p.exists()):
+                continue
+            if len(seen) >= 12:
+                if strict:
+                    raise KisoError("一度に添付できるファイルと行範囲は合計 12 件までです")
+                continue
+            seen.add(key)
+            ranged |= strict
+            out = self.runner.call(Call("Read", ref.arguments(p)), excerpt=strict)
+            if strict and out.error:
+                raise KisoError(f"{ref.token} を添付できません。{out.text}")
+            if not out.error:
+                extras.append(f"Attached file {value}{ref.suffix}:\n{out.text}")
+                media.extend(out.media)
         if extras:
-            prompt += "\n\n" + clip("\n\n".join(extras), 60000)
+            attached = "\n\n".join(extras)
+            if ranged and len(attached) > 60000:
+                raise KisoError("添付の合計が 60,000 文字を超えました。指定範囲を減らしてください")
+            prompt += "\n\n" + clip(attached, 60000)
         if self.options.separate_context and not self._separate_context_sent:
             prompt = self.dynamic_context() + "\n\n" + prompt
             self._separate_context_sent = True
@@ -1199,11 +1217,46 @@ class Agent:
             self.emit({"type": "prompt_suggestion", "suggestion": suggestion})
         return result
 
+    def project_map(self, query="", *, limit=60):
+        """Find locally visible files and declarations without contacting a model."""
+        from .project_map import find, index
+
+        return find(index(self.policy), query, limit)
+
+    def preview_file(self, path, first=1, last=None):
+        """Preview at most 400 lines. With no end line, show up to 20 lines."""
+        from .project_map import listed_path
+        from .references import preview
+
+        name = path.as_posix() if isinstance(path, Path) else path
+        return preview(
+            listed_path(self.policy, name), name, first, last, budget=self.options.output_limit
+        )
+
+    def search_history(self, query, *, current_only=False, limit=30):
+        """Search the current project or only this session, without changing either."""
+        from .history_search import search
+
+        return search(
+            self.store, self.config.root, query, sid=self.sid if current_only else None, limit=limit
+        )
+
     def diff(self, checkpoint=None):
         """Preview this session's recorded file edits, optionally for one user turn."""
         from .diffs import session_diff
 
         return session_diff(self.store, self.sid, self.policy, checkpoint)
+
+    def undo_file(self, path, *, dry_run=True, revision=None):
+        """Preview one file by default. Supply the approved revision to apply."""
+        from .diffs import undo_file
+
+        result = undo_file(
+            self.store, self.sid, self.policy, path, dry_run=dry_run, revision=revision
+        )
+        if not dry_run:
+            self.files.seen.pop(self.policy.root / path, None)
+        return result
 
     def rewind(self, checkpoint=None, *, files=True, conversation=True, dry_run=False):
         cps = self.store.checkpoints(self.sid)

@@ -18,6 +18,7 @@ from .commands import (
     command_catalog,
     file_candidates,
     info_command,
+    lookup,
     run_recipe,
     show_diff,
     work_items,
@@ -60,6 +61,9 @@ COMMANDS = (
         "recap",
         "diff",
         "undo",
+        "undo-file",
+        "map",
+        "search",
         "help",
         "model",
         "mode",
@@ -206,6 +210,8 @@ class Control:
         self.closing = False
         self.catalog = None
         self.listing = False
+        self.scanning = False
+        self.project_catalog = None
         self.choices = list(
             dict.fromkeys(
                 [
@@ -305,6 +311,7 @@ class Control:
                 "jobs": work_items(a)[-20:],
                 "budget": a.options.max_budget,
                 "slash": not a.options.disable_slash,
+                "file_mentions": a.file_mentions,
                 "mode": a.policy.mode,
                 "busy": self.busy,
                 "elapsed_ms": int((time.monotonic() - self.started) * 1000) if self.busy else 0,
@@ -358,11 +365,12 @@ class Control:
         return answer
 
     def command(self, prompt):
-        self.agent.mcp.refresh()
         a = self.agent
         name, _, raw = prompt[1:].partition(" ")
         raw = raw.strip()
         name = ALIASES.get(name, name)
+        if name not in {"map", "search", "undo-file"}:
+            self.agent.mcp.refresh()
         if name in {"pin", "pins", "unpin"}:
             return notes(a, name, raw)
         if name in REVIEWS:
@@ -385,6 +393,16 @@ class Control:
             return "ブラウザで使えるコマンド\n" + "  ".join("/" + n for n in sorted(COMMANDS))
         if name == "diff":
             return show_diff(a, raw, enforce_policy=True)
+        if name == "map":
+            return lookup(a, name, raw)
+        if name == "search":
+            from .history_search import title
+
+            result = a.search_history(raw, current_only=True)
+            rows = [f"{title(hit)}\n{hit['snippet']}" for hit in result["matches"]]
+            if result["truncated"]:
+                rows.append("一部を表示しています。語句を追加して絞り込めます。")
+            return "\n\n".join(rows) or "この会話に一致する発言はありません。"
         if name == "model":
             if raw:
                 if raw not in self.choices:
@@ -409,6 +427,15 @@ class Control:
         if name == "recap" or name == "btw" and raw:
             question = raw if name == "btw" else "Give a short recap of progress and what remains."
             return a.engine.side(question, a.system_prompt(), history=a.store.history(a.sid))
+        if name == "undo-file":
+            path = raw[1:-1] if len(raw) > 1 and raw[0] == raw[-1] == '"' else raw
+            plan = a.undo_file(path)
+            if not self.approve(
+                "ファイルの復元", {}, {"reason": plan["reason"], "diff": plan["diff"]}
+            ):
+                return "復元を中止しました。"
+            a.check_cancelled()
+            return a.undo_file(path, dry_run=False, revision=plan["revision"])
         if name in {"undo", "rewind"}:
             if name == "rewind" and not raw:
                 return a.store.checkpoints(a.sid)
@@ -481,9 +508,33 @@ class Control:
             with self.lock:
                 self.listing = False
 
+    def project(self):
+        from .project_map import index
+
+        with self.lock:
+            if self.closing or self.busy or self.scanning:
+                raise KisoError("Session is busy")
+            self.scanning = True
+            self.project_catalog = None
+        try:
+            report = index(self.agent.policy)
+            with self.lock:
+                token = uid()
+                self.project_catalog = (
+                    token,
+                    self.agent.policy.cwd,
+                    {r["path"] for r in report["items"]},
+                )
+                return {**report, "catalog": token}
+        finally:
+            with self.lock:
+                self.scanning = False
+
     def action(self, path, obj):
         if path == "/api/models":
             return self.models()
+        if path == "/api/project":
+            return self.project()
         with self.lock:
             if self.closing:
                 raise KisoError("Session closing")
@@ -502,8 +553,19 @@ class Control:
             elif path == "/api/interrupt":
                 self.agent.interrupt()
                 self.lock.notify_all()
-            elif self.busy:
+            elif self.busy or self.scanning:
                 raise KisoError("Session is busy")
+            elif path == "/api/source":
+                name = obj.get("path")
+                if (
+                    not self.project_catalog
+                    or obj.get("catalog") != self.project_catalog[0]
+                    or self.agent.policy.cwd != self.project_catalog[1]
+                    or not isinstance(name, str)
+                    or name not in self.project_catalog[2]
+                ):
+                    raise KisoError("最新のコードマップからファイルを選択してください")
+                return self.agent.preview_file(name, obj.get("first", 1), obj.get("last"))
             elif path == "/api/check-command":
                 from .verification import command_for
 
@@ -520,7 +582,13 @@ class Control:
                     raise KisoError("Invalid completion prefix")
                 if prefix.startswith("@"):
                     return {"paths": file_candidates(self.agent, prefix)[:80]}
-                return {"commands": command_catalog(self.agent, COMMANDS)}
+                commands = command_catalog(self.agent, COMMANDS)
+                if "search" in commands:
+                    commands["search"] = "この会話の過去の発言を検索します。例  /search 設定"
+                    commands["map"] = (
+                        "ファイルやコード定義の行範囲を表示します。Ctrl+P で選択できます"
+                    )
+                return {"commands": commands}
             elif path in ("/api/query", "/api/model", "/api/select-model"):
                 model_id = None
                 media = []

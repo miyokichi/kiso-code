@@ -44,6 +44,70 @@ class TestPanel(Fixture):
         self.assertIn("old_string", self.control.command("/help Edit"))
         self.assertEqual(self.agent.store.history(self.agent.sid), [])
 
+    def test_code_preview_checks_catalog_and_never_grants_a_write(self):
+        self.setup_control()
+        path = self.root / "my code.py"
+        path.write_text("secret_before\nclass Example:\n    pass\nsecret_after\n")
+        (self.root / ".env").write_text("private-marker")
+        action = self.control.action
+        project = action("/api/project", {})
+        self.assertIn('@"my code.py"#L2-L3', dumps(project).replace('\\"', '"'))
+        self.assertNotIn("secret", dumps(project))
+        self.assertNotIn(".env", dumps(project))
+        args = {"catalog": project["catalog"], "path": path.name, "first": 2, "last": 3}
+        preview = action("/api/source", args)
+        self.assertEqual(preview["lines"], 4)
+        self.assertEqual(preview["text"], "     2\tclass Example:\n     3\t    pass")
+        self.assertNotIn("secret", dumps(preview))
+        self.assertNotIn(path, self.agent.files.seen)
+        for override in (
+            {"path": ".env"},
+            {"first": True},
+            {"last": 9},
+            {"last": "4"},
+            {"path": []},
+            {"path": "../escape"},
+            {"catalog": "wrong"},
+        ):
+            with self.assertRaises(KisoError):
+                action("/api/source", {**args, **override})
+        (self.root / ".gitignore").write_text("*.py\n")
+        with self.assertRaises(KisoError):
+            action("/api/source", args)
+        self.assertEqual(self.agent.store.history(self.agent.sid), [])
+
+    def test_search_is_limited_to_the_controlled_conversation(self):
+        self.setup_control()
+        self.agent.store.append(self.agent.sid, Message("user", "この話題は構文解析"))
+        self.agent.store.append(self.sid, Message("user", "この話題は別の会話"))
+        report = self.control.command("/search この話題")
+        self.assertIn("構文解析", report)
+        self.assertNotIn("別の会話", report)
+
+    def test_single_file_confirmation_and_external_edit(self):
+        self.setup_control()
+        a = self.agent
+        a.files.checkpoint = a.store.checkpoint(a.sid, "edit")
+        for name in ("left file", "right"):
+            a.files.edit("Write", {"file_path": name, "content": "new"})
+        for answer in (False, True):
+            self.ask('/undo-file "left file"')
+            req = self.wait_request()
+            self.assertIn("削除", req["reason"])
+            self.assertIn("+new", req["content"])
+            self.assertTrue((self.root / "left file").exists())
+            self.control.action("/api/answer", {"id": req["id"], "answer": answer})
+            self.done()
+            self.assertEqual((self.root / "left file").exists(), not answer)
+            self.assertTrue((self.root / "right").exists())
+        self.ask("/undo-file right")
+        req = self.wait_request()
+        (self.root / "right").write_text("manual change")
+        self.control.action("/api/answer", {"id": req["id"], "answer": True})
+        events = self.done()
+        self.assertTrue(any(e.get("is_error") and "External" in e["result"] for e in events))
+        self.assertEqual((self.root / "right").read_text(), "manual change")
+
     def setup_control(self, script=()):
         cfg = Config.load(
             self.root, home=self.home, settings={"profiles": {"test": {"backend": "demo"}}}

@@ -6,6 +6,18 @@
 
 [名前と検証情報のスナップショット](reference.json)に、取得した全文のバイト数、SHA-256、抽出した名称を記録しています。
 
+## 日常操作の調査
+
+2026 年 12 月 24 日 UTC に次の公開資料を追加で調べました。[0.3.0 の操作例](NAVIGATION.md) で動作を確認できます。参照したツールのコードを組み込まず、標準ライブラリと既存のファイル権限・会話ログを使って実装しています。
+
+| 参考にした操作 | Kiso に取り入れた点 |
+| --- | --- |
+| [Aider の repository map](https://github.com/Aider-AI/aider/blob/main/aider/website/docs/repomap.md) | ファイルと主な定義をまとめて探せるようにしました。一覧はローカルで表示し、選んだ範囲を下書きに入れます。依存グラフによる順位付けや毎回の自動送信は行いません。 |
+| [GitHub のコード行へのリンク](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-a-permanent-link-to-a-code-snippet) | `#L7-L21` の表記をローカルの `@` 添付に使います。送信時に作業中のファイルを読み直すため、コミットに固定されたリンクとは動作が異なります。 |
+| [Claude Code のファイル参照](https://code.claude.com/docs/en/common-workflows) | `CLAUDE_CODE_DISABLE_FILE_MENTIONS=1` と Kiso の明示的な無効化オプションを用意しました。Kiso の自動添付時は `Read` 用の事前フックを通します。 |
+| [Gemini CLI の会話選択と内容検索](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/session-management.md) | 発言を探して同じプロジェクト内の会話を再開できます。既存の SQLite から必要な本文を取得し、検索用のコピーを保存しません。 |
+| [VS Code の編集内容の確認](https://code.visualstudio.com/docs/copilot/chat/review-code-edits)・[Claude Code のチェックポイント](https://code.claude.com/docs/en/checkpointing) | 依頼単位で戻す機能に、ファイル単位の取り消しを追加しました。既存の編集記録と現在の内容を照合し、確認後にも再検査します。 |
+
 ## 公開資料の確認範囲
 
 - [公式の資料索引](https://code.claude.com/docs/llms.txt)と[全文配布ファイル](https://code.claude.com/docs/llms-full.txt)を取得しました。全文は 11,955,613 バイトで、`Source: https://code.claude.com/docs/en/` で始まる見出しが 242 件ありました。章ごとに分け、CLI、権限、ツール、ライフサイクル、SDK、拡張ポイントを中心に照合しました。すべての記述を実機で追試したわけではありません。

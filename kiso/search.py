@@ -179,14 +179,14 @@ class Search:
         except (KisoError, OSError):
             return False
 
-    def walk(self, base, name, glob, typ=None):
+    def walk(self, base, name, glob, typ=None, *, inherited=()):
         if not base.exists():
             raise KisoError(f"Search path missing: {base}")
         patterns = list(itertools.islice(expand(glob.removeprefix("./")), 101))
         if len(patterns) > 100:
             raise KisoError("Too many glob alternatives")
         suffixes = set(TYPES.get(typ, typ).split()) if typ else None
-        stack = [(base, [])]
+        stack = [(base, list(inherited))]
         if base.is_file():
             if self._ok(base, name):
                 yield base

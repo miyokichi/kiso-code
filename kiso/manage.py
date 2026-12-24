@@ -107,6 +107,15 @@ def _show(obj, format="text"):
     print(terminal(obj if isinstance(obj, str) else dumps(obj, format == "text")))
 
 
+def _session_policy(policy, c, db, sid):
+    """Interpret diff and restore paths in the same tree used by the conversation."""
+    tree = git.saved_worktree(c, db.info(sid)["meta"])
+    if tree is not None:
+        policy.cwd = policy.root = tree
+        policy.roots = [tree]
+    return policy
+
+
 def manage(cmd, ns, c):
     from .cli import launch, make_options, make_policy, make_route
 
@@ -118,6 +127,56 @@ def manage(cmd, ns, c):
         from .bench import benchmarks
 
         return benchmarks(c, ns)
+
+    if cmd == "undo-file":
+        from .diffs import undo_file
+
+        if ns.no_session_persistence:
+            raise KisoError("保存を無効にしているため、過去の編集は復元できません")
+        parts = ns.prompt
+        if len(parts) not in (2, 3, 4) or (len(parts) > 2 and parts[2] != "apply"):
+            raise KisoError("Use kiso undo-file SESSION PATH [apply [REVISION]]")
+        db = Store(c.home)
+        try:
+            sid = db.resolve(c.root, parts[0])
+            policy = _session_policy(make_policy(c, ns), c, db, sid)
+            report = undo_file(db, sid, policy, parts[1])
+            if len(parts) > 2:
+                revision = parts[3] if len(parts) == 4 else report["revision"]
+                report = undo_file(db, sid, policy, parts[1], dry_run=False, revision=revision)
+            elif ns.output_format == "text":
+                import shlex
+
+                example = shlex.join(
+                    ["kiso", "undo-file", sid, parts[1], "apply", report["revision"]]
+                )
+                report = (
+                    f"取り消す変更\n{report['diff']}\n\n{report['reason']}\n"
+                    f"変更はまだ適用されていません。適用するには次を実行します。\n{example}"
+                )
+            _show(report, ns.output_format)
+        finally:
+            db.close()
+        return 0
+    if cmd == "map":
+        from .project_map import find, format_map, index
+
+        report = find(index(make_policy(c, ns)), " ".join(ns.prompt))
+        _show(format_map(report) if ns.output_format == "text" else report, ns.output_format)
+        return 0
+    if cmd == "search":
+        from .history_search import format_search, search
+
+        if ns.no_session_persistence:
+            raise KisoError("保存を無効にしているため、過去の会話は検索できません")
+        db = Store(c.home)
+        try:
+            sid = db.resolve(c.root, ns.resume) if ns.resume is not None else None
+            report = search(db, c.root, " ".join(ns.prompt), sid=sid)
+            _show(format_search(report) if ns.output_format == "text" else report, ns.output_format)
+        finally:
+            db.close()
+        return 0
 
     if cmd == "models" and ns.prompt and ns.prompt[0] in ("add", "remove", "default", "use"):
         from .profiles import manage as manage_profiles
@@ -181,7 +240,8 @@ def manage(cmd, ns, c):
             db = Store(c.home)
             try:
                 sid = db.resolve(c.root, ns.resume or None)
-                report = session_diff(db, sid, make_policy(c, ns), raw or None)
+                policy = _session_policy(make_policy(c, ns), c, db, sid)
+                report = session_diff(db, sid, policy, raw or None)
                 value = format_diff(report) if ns.output_format == "text" else report
             finally:
                 db.close()

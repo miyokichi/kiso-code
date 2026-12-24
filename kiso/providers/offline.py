@@ -80,6 +80,8 @@ class Demo:
         if last.role == "tool":
             answer = "Kiso · offline demo\n" + clip(last.text, 1600)
         else:
-            answer = "Kiso · offline demo (no model connected)\n" + clip(last.text, 240)
+            # A demo echo should not turn hidden attachments into a visible reply.
+            draft = last.display_text if last.display_text is not None else last.text
+            answer = "Kiso · offline demo (no model connected)\n" + clip(draft, 240)
         delta(answer)
         return Reply(answer)

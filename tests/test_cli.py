@@ -38,6 +38,79 @@ class CLI(Fixture):
         self.assertEqual(code, rc, (args, out.getvalue(), err.getvalue()))
         return out.getvalue(), err.getvalue()
 
+    def test_offline_map_and_search(self):
+        from kiso.types import Message
+
+        (self.root / "example.py").write_text("class Offline:\n    pass")
+        self.db.append(self.sid, Message("user", "以前の相談はこちら"))
+        self.db.append(self.sid, Message("assistant", "相談の続き"))
+        with patch("kiso.providers.http.urlopen", side_effect=AssertionError("network")):
+            text, _ = self.run_cli("map", "offline")
+            self.assertIn("@example.py#L1-L2", text)
+            text, _ = self.run_cli("map", "--output-format", "json", "offline")
+            self.assertEqual(json.loads(text)["items"][0]["name"], "Offline")
+            text, _ = self.run_cli("search", "以前")
+            self.assertIn("kiso --resume " + self.sid, text)
+            text, _ = self.run_cli(
+                "search", "相談", "--resume", self.sid, "--output-format", "json"
+            )
+            self.assertEqual(len(json.loads(text)["matches"]), 2)
+            self.run_cli("search", "以前", "--no-session-persistence", rc=2)
+            self.assertEqual(len(self.db.sessions(self.root)), 1)
+
+    def test_literal_file_mentions(self):
+        name = self.root / "a.txt"
+        name.write_text("not part of the prompt")
+        self.run_cli(
+            "--no-file-mentions",
+            "--demo",
+            "--bare",
+            "--tools",
+            "Read",
+            "--name",
+            "literal",
+            "-p",
+            "@a.txt @a.txt#L99",
+        )
+        sid = self.db.resolve(self.root, "literal")
+        self.assertEqual(self.db.history(sid)[0].text, "@a.txt @a.txt#L99")
+        self.run_cli("--demo", "--bare", "--tools", "Read", "--name", "included", "-p", "@a.txt#L1")
+        history = self.db.history(self.db.resolve(self.root, "included"))
+        self.assertIn("not part of the prompt", history[0].text)
+        self.assertNotIn("not part of the prompt", history[-1].text)
+        self.assertFalse(
+            json.loads(self.run_cli("search", "not part", "--output-format", "json")[0])["matches"]
+        )
+
+    def test_verified_file_restore_with_spaces(self):
+        name = "sample file.txt"
+        self.files.edit("Write", {"file_path": name, "content": "new"})
+        args = ("undo-file", self.sid, name)
+        report = json.loads(self.run_cli(*args, "--output-format", "json")[0])
+        self.assertTrue(report["delete"])
+        self.assertTrue((self.root / name).exists())
+        self.run_cli(*args, "apply", "stale", rc=2)
+        self.assertTrue((self.root / name).exists())
+        preview, _ = self.run_cli(*args)
+        self.assertIn("削除", preview)
+        self.run_cli(*args, "apply", report["revision"])
+        self.assertFalse((self.root / name).exists())
+
+    def test_single_file_restore_respects_saved_worktree(self):
+        work = self.root / ".kiso" / "worktrees" / "isolate"
+        work.mkdir(parents=True)
+        (work / ".git").write_text("gitdir: test")
+        for path in (self.root / "a.txt", work / "a.txt"):
+            self.db.replace(self.files.checkpoint, path, None, b"current", None)
+        self.db.update(self.sid, worktree=str(work))
+        diff = json.loads(self.run_cli("diff", "--resume", self.sid, "--output-format", "json")[0])
+        self.assertEqual([f["path"] for f in diff["files"]], ["a.txt"])
+        self.run_cli("undo-file", self.sid, "a.txt", "apply")
+        self.assertFalse((work / "a.txt").exists())
+        (work / ".git").unlink()
+        self.run_cli("undo-file", self.sid, "a.txt", "apply", rc=2)
+        self.assertEqual((self.root / "a.txt").read_text(), "current")
+
     def test_numeric_only_switch(self):
         with patch("kiso.providers.http.urlopen", side_effect=AssertionError("network")):
             _, error = self.run_cli(
@@ -556,6 +629,7 @@ class CLI(Fixture):
                 "6144",
                 "--autocompact",
                 "off",
+                "--no-file-mentions",
                 "--system-prompt=--custom",
                 "--append-system-prompt",
                 "extra constraints",
@@ -588,6 +662,7 @@ class CLI(Fixture):
         self.assertEqual(options.append_child, "for children")
         self.assertEqual(options.auto_compact, 0)
         self.assertTrue(options.separate_context)
+        self.assertTrue(options.disable_file_mentions)
         self.assertEqual(flags.context_window, 6144)
         self.assertEqual(flags.retries, 0)
         log = self.run_cli("logs", sid, "--output-format", "stream-json")[0]

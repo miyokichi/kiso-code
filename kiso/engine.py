@@ -137,6 +137,7 @@ class Options:
     routing: dict[str, str] = field(default_factory=dict)
     history_policy: str = "ask"
     tuning: str = "auto"
+    disable_file_mentions: bool = False
 
 
 class LimitError(KisoError):

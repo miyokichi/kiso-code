@@ -36,6 +36,13 @@ def check_touch(browser, url):
             expect(screen.locator("#send")).to_be_in_viewport(ratio=1)
             expect(field).to_be_in_viewport(ratio=1)
             assert screen.evaluate("document.documentElement.scrollWidth<=innerWidth")
+            screen.locator("#projectOpen").tap()
+            screen.locator("#projectQuery").fill("Board.test_board")
+            screen.locator("#projectList button").first.tap()
+            expect(screen.locator("#insertRange")).to_be_enabled()
+            assert screen.locator("#projectDialog").evaluate("el=>el.scrollWidth<=el.clientWidth")
+            screen.locator("#projectClose").tap()
+            expect(field).to_have_value("一行目\n")
         screen.locator("#toggle").tap()
         expect(screen.locator("#mode")).to_be_visible()
         screen.locator("#closeSide").tap()
@@ -44,12 +51,89 @@ def check_touch(browser, url):
         screen.close()
 
 
+def check_navigation(page, directory, width):
+    box = page.locator("#prompt")
+    box.fill("下書き")
+    box.press("End")
+    box.press("Control+p")
+    expect(page.locator("#projectDialog")).to_be_visible()
+    query = page.locator("#projectQuery")
+    query.fill("pricing")
+    expect(page.locator("#projectList button")).to_have_count(5)
+    if directory:
+        page.screenshot(path=directory / f"map-{width}.png")
+    page.locator("#projectList button").filter(has_text="order_total").first.click()
+    expect(page.locator("#sourceLines")).to_contain_text("def order_total")
+    assert page.locator("#sourceLines").evaluate("el=>el.scrollWidth<=el.clientWidth")
+    if directory:
+        page.screenshot(path=directory / f"preview-{width}.png")
+    page.locator("#projectBack").click()
+    query.fill("board.test")
+    expect(page.locator("#projectList button")).to_have_count(1)
+    expect(page.locator("#projectList button")).to_contain_text("@test_board.py#L3")
+    query.press("Enter")
+    expect(page.locator("#sourceLines")).to_contain_text("def test_board")
+    expect(page.locator("#sourceLines")).not_to_contain_text("import unittest")
+    page.locator("#sourceFirst").fill("2")
+    expect(page.locator("#sourceLines button")).to_have_count(2)
+    expect(page.locator("#sourceInfo")).to_contain_text("tokens")
+    page.locator("#insertRange").click()
+    expect(box).to_have_value("下書き @test_board.py#L2-L3 ")
+    page.locator("#projectOpen").click()
+    query.fill("guide")
+    page.locator("#projectList button").first.click()
+    expect(page.locator("#sourceLines button")).to_have_count(20)
+    expect(page.locator("#unsafePreview")).to_have_count(0)
+    page.locator("#sourceNext").click()
+    expect(page.locator("#sourceFirst")).to_have_value("21")
+    expect(page.locator("#sourceLines button").first).to_contain_text("日本語 21")
+    page.locator("#sourcePrev").click()
+    expect(page.locator("#sourceLines button")).to_have_count(20)
+    page.locator("#sourceLines button").nth(2).click()
+    expect(page.locator("#sourceLines button")).to_have_count(1)
+    page.locator("#sourceLast").fill("999")
+    expect(page.locator("#insertRange")).to_be_disabled()
+    expect(page.locator("#sourceInfo")).to_contain_text("400")
+    page.locator("#sourceLast").fill("5")
+    expect(page.locator("#sourceLines button")).to_have_count(3)
+    page.locator("#insertRange").click()
+    expect(box).to_have_value('下書き @test_board.py#L2-L3 @"guide book.txt"#L3-L5 ')
+    expect(page.locator("#messages")).to_be_empty()
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    box.fill("前の文 ここに追加 後の文")
+    box.evaluate("e=>e.setSelectionRange(4,10)")
+    page.locator("#projectOpen").click()
+    query.fill("board.test")
+    page.locator("#projectList button").first.click()
+    page.locator("#insertRange").click()
+    expect(box).to_have_value("前の文 @test_board.py#L3 後の文")
+    box.fill("下書き")
+
+
 def check(browser, directory, width, height):
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
         root = base / "board"
         root.mkdir()
-        (root / "guide book.txt").write_text("Kiso")
+        (root / "src").mkdir()
+        (root / "src/pricing.py").write_text(
+            '"""注文金額を円単位で計算する。"""\n\n'
+            "from dataclasses import dataclass\n\n\n"
+            "@dataclass\nclass Item:\n    price: int\n    quantity: int\n\n\n"
+            "def subtotal(items: list[Item]) -> int:\n"
+            "    return sum(i.price * i.quantity for i in items)\n\n\n"
+            "def shipping_fee(amount: int) -> int:\n"
+            "    return 0 if amount >= 5000 else 350\n\n\n"
+            "def order_total(items: list[Item], discount: int = 0) -> int:\n"
+            '    """割引後の合計に送料を加える。"""\n'
+            "    if not items:\n        return 0\n"
+            "    amount = max(0, subtotal(items) - discount)\n"
+            "    return amount + shipping_fee(amount)\n"
+        )
+        (root / "guide book.txt").write_text(
+            'Kiso のガイド\n<button id="unsafePreview">sample</button>\n'
+            + "\n".join(f"日本語 {i}" for i in range(3, 36))
+        )
         (root / "test_board.py").write_text(
             "import unittest\nclass Board(unittest.TestCase):\n"
             "    def test_board(self): self.assertEqual(2 + 2, 4)\n"
@@ -160,6 +244,7 @@ def check(browser, directory, width, height):
                     }"""
                 )
                 expect(prompt_box).to_have_value("下書き")
+                check_navigation(page, directory, width)
                 assert not script.requests
                 prompt_box.press("Control+k")
                 expect(page.locator("#menuList button").first).to_contain_text("/review")
@@ -219,12 +304,28 @@ def check(browser, directory, width, height):
                 expect(page.locator(".snippet pre")).to_have_text(
                     '<button id="unsafe">sample</button>'
                 )
+                prompt_box.press("Control+Shift+f")
+                page.locator("#findText").fill("確認しました")
+                expect(page.locator("#findCount")).to_have_text("1 / 1")
+                expect(page.locator(".found")).to_contain_text("確認しました")
+                assert page.evaluate("!CSS.highlights||CSS.highlights.get('kiso-find').size>0")
+                page.locator("#findText").fill("unmatched text")
+                expect(page.locator("#findCount")).to_have_text("0 件")
+                page.locator("#findText").press("Escape")
+                expect(page.locator("#chatFind")).to_be_hidden()
+                assert page.evaluate("!CSS.highlights||!CSS.highlights.has('kiso-find')")
                 page.locator("#diffTab").click()
                 expect(page.locator("#patches summary")).to_contain_text("sample.txt")
                 expect(page.locator("#patches .patch .plus").last).to_have_text("+Kiso")
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                 if directory:
                     page.screenshot(path=directory / f"changes-{width}.png")
+                page.locator(".fileAction button").click()
+                expect(page.locator("#question")).to_contain_text("削除")
+                expect(page.locator("#question pre")).to_contain_text("+Kiso")
+                page.locator("#deny").click()
+                expect(page.locator("#busy")).to_have_text("待機中")
+                assert (root / "sample.txt").exists()
                 page.locator("#chatTab").click()
                 page.locator(".reuse").first.click()
                 expect(prompt_box).to_have_value(
@@ -360,7 +461,7 @@ def check(browser, directory, width, height):
                 assert not errors, errors
                 print(
                     f"{width}x{height}: IME, palette, files, code, approval, diff, undo, "
-                    "questions, pins, verification, mode and models OK"
+                    "definitions, excerpts, search, file restore, questions, pins, verification, mode and models OK"
                 )
             finally:
                 page.close()

@@ -23,13 +23,23 @@ from .recipes import RECIPES
 from .reference import render_help
 from .schedule import interval
 from .types import Call, Result
-from .util import KisoError, atomic_write, clip, dumps, load_json, redact, split_list, terminal
+from .util import (
+    KisoError,
+    atomic_write,
+    clip,
+    dumps,
+    load_json,
+    printable_path,
+    redact,
+    split_list,
+    terminal,
+)
 
 GROUPS = {
     "Conversation": "help clear resume sessions rename branch fork export copy rewind undo compact recap context "
-    "btw goal loop timers background restart exit pin pins unpin",
+    "btw goal loop timers background restart exit pin pins unpin search undo-file",
     "Model": "model backend models effort autocompact output-style usage status advisor fast",
-    "Project": "init add-dir cd memory diff review verify simplify run commit plan mode permissions sandbox",
+    "Project": "init add-dir cd memory map diff review verify simplify run commit plan mode permissions sandbox",
     "Extensions": "agents subtask list-agents send workflows workflow skills reload-skills plugin reload-plugins "
     "mcp hooks tools ide chrome import suggestions",
     "Session": "tasks stop notifications task config doctor theme color focus vim statusline keybindings "
@@ -107,7 +117,7 @@ def file_candidates(agent, text):
     # or enumerate an unauthorized directory just to filter its children.
     quoted = text.startswith('@"')
     raw = text[2:] if quoted else text[1:]
-    if '"' in raw or (raw and not raw.isprintable()):
+    if '"' in raw or (raw and not printable_path(raw)):
         return []
     policy = agent.policy
     parent, leaf = os.path.split(raw)
@@ -121,7 +131,7 @@ def file_candidates(agent, text):
                 if i >= 20000 or len(names) >= 200:
                     break
                 name = entry.name
-                if not name.startswith(leaf) or '"' in name or not name.isprintable():
+                if not name.startswith(leaf) or '"' in name or not printable_path(name):
                     continue
                 path = prefix + name
                 if not policy.readable(path):
@@ -129,7 +139,7 @@ def file_candidates(agent, text):
                 directory = entry.is_dir()
                 if directory:
                     path += "/"
-                if quoted or any(c.isspace() for c in path):
+                if quoted or "#L" in path or any(c.isspace() for c in path):
                     path = '"' + path + ("" if directory else '"')
                 names.append("@" + path)
     except (KisoError, OSError, ValueError):
@@ -400,6 +410,16 @@ def run_recipe(a, name, raw):
     return a.query(PRESETS[name] + "\n" + raw, read_only=name == "security-review")
 
 
+def lookup(a, name, raw):
+    if name == "map":
+        from .project_map import format_map
+
+        return format_map(a.project_map(raw))
+    from .history_search import format_search
+
+    return format_search(a.search_history(raw), interactive=True)
+
+
 def print_command(a, printer, prompt):
     name, _, raw = prompt[1:].partition(" ")
     name = ALIASES.get(name, name)
@@ -412,10 +432,21 @@ def print_command(a, printer, prompt):
         a.change_mode("plan")
         return int(a.query(raw).is_error)
     fn = info_command(a, name)
-    if name in ("help", "import", "models", "diff", "pr-comments", "pin", "pins", "unpin") or (
-        not raw and (fn or name in {"model", "backend"})
-    ):
-        if name in {"pin", "pins", "unpin"}:
+    if name in (
+        "help",
+        "import",
+        "models",
+        "diff",
+        "pr-comments",
+        "pin",
+        "pins",
+        "unpin",
+        "map",
+        "search",
+    ) or (not raw and (fn or name in {"model", "backend"})):
+        if name in {"map", "search"}:
+            obj = lookup(a, name, raw)
+        elif name in {"pin", "pins", "unpin"}:
             obj = notes(a, name, raw)
         elif name == "help" and raw.strip():
             obj = render_help(raw)
@@ -562,6 +593,12 @@ class Terminal:
         self.p.say(text)
         return input("Continue? [y/N] ").casefold().strip() in ("y", "yes", "はい")
 
+    def undo_file(self, path):
+        plan = self.a.undo_file(path)
+        if self._confirm(f"{plan['reason']}\n\n取り消す変更\n{clip(plan['diff'], 8000)}"):
+            return self.a.undo_file(path, dry_run=False, revision=plan["revision"])
+        return "復元を中止しました。"
+
     def execute(self, line):
         a = self.a
         if not a.started and line.partition(" ")[0] not in ("/resume", "/clear", "/reset"):
@@ -587,6 +624,8 @@ class Terminal:
         name = ALIASES.get(name, name)
         if name == "help" and raw:
             return render_help(raw)
+        if name in {"map", "search"}:
+            return lookup(a, name, raw)
         if name == "tui":
             if not raw:
                 return self.renderer
@@ -769,6 +808,9 @@ class Terminal:
             if not prompt:
                 raise KisoError("Use /btw QUESTION")
             return a.engine.side(prompt, a.system_prompt(), history=a.store.history(a.sid))
+        if name == "undo-file":
+            path = raw[1:-1] if len(raw) > 1 and raw[0] == raw[-1] == '"' else raw
+            return self.undo_file(path)
         if name in ("rewind", "undo"):
             if not raw and name == "rewind":
                 return a.store.checkpoints(a.sid)

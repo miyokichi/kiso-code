@@ -216,6 +216,44 @@ def smoke(directory, src, base, version):
     # Keep flags out of positional argument parsing for the final apply.
     applied = json.loads(cli(*command, "apply"))
     verify(not applied["dry_run"] and not file.exists(), applied)
+    # Exercise discovery, the attachment boundary, session search and selective
+    # restore using the self-contained Python archive, without a checkout on sys.path.
+    source = repo / "sample code.py"
+    source.write_text("private_marker = 1\ndef greet():\n    return 'welcome'\n")
+    catalog = json.loads(cli("map", "greet", "--output-format", "json"))
+    ref = catalog["items"][0]["reference"]
+    verify(
+        ref == '@"sample code.py"#L2-L3' and "private_marker" not in json.dumps(catalog), catalog
+    )
+    query = "review-excerpt " + ref
+    cli("--demo", "-p", "--name", "excerpt", "--tools", "Read", query)
+    report = json.loads(
+        cli("search", "review-excerpt", "--resume", "excerpt", "--output-format", "json")
+    )
+    verify(
+        any(hit["role"] == "user" and hit["snippet"] == query for hit in report["matches"]), report
+    )
+    verify("welcome" not in json.dumps(report), "The demo echoed attached lines")
+    verify(
+        not json.loads(cli("search", "private_marker", "--output-format", "json"))["matches"],
+        "An attachment leaked into search results",
+    )
+    cli(
+        "--script",
+        src / "examples/edit.jsonl",
+        "-p",
+        "--name",
+        "one",
+        "--permission-mode",
+        "dontAsk",
+        "--allowed-tools",
+        "Edit(/hello.py)",
+        "edit",
+    )
+    file_plan = json.loads(cli("undo-file", "one", "hello.py", "--output-format", "json"))
+    verify(file_plan["delete"] and file.exists(), file_plan)
+    cli("undo-file", "one", "hello.py", "apply", file_plan["revision"])
+    verify(not file.exists() and source.exists(), "Selective file restore failed")
     fixture = temp / "structured.jsonl"
     fixture.write_text(json.dumps({"text": '{"status":"ok"}'}) + "\n", encoding="utf-8")
     schema = {

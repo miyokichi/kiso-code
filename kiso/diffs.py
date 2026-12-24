@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .files import _bytes, _decode
 from .storage import _unpack
-from .util import KisoError, clip, digest
+from .util import Denied, KisoError, clip, digest, printable_path
 
 MAX_PATHS = 400
 MAX_TEXT = 120000
@@ -94,6 +94,55 @@ def _patch(label, before, after):
 def session_diff(store, sid, policy, checkpoint=None):
     with store.lease(sid):
         return _report(store, sid, policy, checkpoint)
+
+
+def undo_file(store, sid, policy, name, *, dry_run=True, revision=None):
+    """Restore just the selected path back to its first active pre-image."""
+    if not isinstance(name, (str, Path)) or not str(name).strip() or not printable_path(str(name)):
+        raise KisoError("例  /undo-file src/app.py")
+    # Match the labels in /diff even after changing the session's cwd.
+    path = policy.root / name
+
+    def verify(p):
+        if policy.resolve(p, write=True) != p or not policy.readable(p):
+            raise Denied("このファイルの読み取りまたは復元は許可されていません")
+        decision = policy.decision("Edit", {"file_path": str(p)})
+        if decision.action == "deny" or (decision.action == "ask" and policy.mode == "dontAsk"):
+            raise Denied("このファイルの復元は許可されていません")
+
+    verify(path)
+    label = str(path.relative_to(policy.root) if path.is_relative_to(policy.root) else path)
+    with store.lease(sid):
+        result = store.rewind(
+            sid,
+            None,
+            verify=verify,
+            conversation=False,
+            only_path=path,
+            dry_run=dry_run,
+            revision=revision,
+        )
+        if not dry_run:
+            store.invalidate_check(sid)
+            return {"path": label, "restored": True}
+    before, after = result.pop("before"), result.pop("after")
+    state, added, removed, patch = _patch(label, before, after)
+    action = (
+        "この会話で新規作成したファイルを削除"
+        if before is None
+        else "この会話での最初の編集前に復元"
+    )
+    return {
+        **result,
+        "path": label,
+        "delete": before is None,
+        "dry_run": True,
+        "state": state,
+        "added": added,
+        "removed": removed,
+        "diff": clip(patch, MAX_TEXT),
+        "reason": f"{label} を{action}します。他のファイルと会話はそのままです。",
+    }
 
 
 def _report(store, sid, policy, checkpoint):

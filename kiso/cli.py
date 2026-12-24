@@ -25,6 +25,9 @@ COMMANDS = {
     "doctor",
     "auth",
     "sessions",
+    "search",
+    "map",
+    "undo-file",
     "history",
     "agents",
     "logs",
@@ -341,6 +344,11 @@ def parser():
         help="Trust a temporary HTTPS ZIP plugin, optionally #sha256=...",
     )
     add("--disable-slash-commands", action="store_true")
+    add(
+        "--no-file-mentions",
+        action="store_true",
+        help="Keep @file references as text, without attaching file contents",
+    )
     add("--init", action="store_true")
     add("--init-only", action="store_true")
     add("--maintenance", action="store_true")
@@ -601,6 +609,7 @@ def make_options(c, ns, interactive=False):
             (ns.backend, ns.model, ns.demo, ns.script, ns.base_url, ns.api_key_env is not None)
         ),
         disable_slash=ns.disable_slash_commands,
+        disable_file_mentions=ns.no_file_mentions,
         mcp_configs=ns.mcp_config,
         strict_mcp=ns.strict_mcp_config,
         forward_subagents=ns.forward_subagent_text,
@@ -736,6 +745,8 @@ def _run(argv):
             "--trust-project",
             "--bare",
             "--no-env-file",
+            "--no-session-persistence",
+            "--no-file-mentions",
             "--safe-mode",
             "--restricted",
             "--local-models-only",

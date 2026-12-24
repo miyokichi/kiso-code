@@ -427,6 +427,76 @@ class RendererTest(Fixture):
             self.finish(s)
             self.assertEqual(a.store.history(a.sid), expected)
 
+    def test_project_picker_inserts_reference_at_cursor_and_undo_keeps_draft(self):
+        s = self.session()
+        (self.root / "my file.py").write_text("def resolve():\n    return 1\n")
+        s.editor.insert("先頭 末尾")
+        s.editor.cursor = 2
+        s.handle("F5")
+        for char in "file ":
+            s.handle(char)
+        self.finish(s)
+        self.assertEqual(s.picker.mode, "project")
+        for char in "res":
+            s.handle(char)
+        self.assertEqual(len(s.picker.matches), 1)
+        s.handle("\t")
+        self.assertIn("return 1", s.detail)
+        self.assertFalse(s.agent.files.seen)
+        s.handle("ENTER")
+        self.assertIsNone(s.detail)
+        self.assertEqual(s.editor.text, '先頭 @"my file.py"#L1-L2 末尾')
+        s.handle("\x1f")
+        self.assertEqual(s.editor.text, "先頭 末尾")
+        s.pending.append("/map resolve")
+        s.drain()
+        self.finish(s)
+        self.assertEqual(s.picker.current.label, "resolve")
+        s.handle("ESC")
+        self.assertFalse(s.agent.store.history(s.agent.sid))
+
+    def test_session_lookup_and_resume_by_original_phrase(self):
+        s = self.session()
+        sid = self.db.new(self.root, "過去の会話")
+        self.db.append(sid, Message("assistant", "以前に日本語の提案がありました。"))
+        s.pending.append("/search 提案 日本")
+        s.drain()
+        self.finish(s)
+        self.assertIn("以前", s.picker.current.label)
+        self.assertEqual(s.picker.current.key, sid)
+        s.handle("ENTER")
+        self.finish(s)
+        self.assertEqual(s.agent.sid, sid)
+
+    def test_one_file_from_session_diff_needs_confirmation(self):
+        s = self.session()
+        a = s.agent
+        s.editor.insert("保存する下書き")
+        a.files.checkpoint = a.store.checkpoint(a.sid, "several")
+        for name in ("first file", "other"):
+            a.files.edit("Write", {"file_path": name, "content": "sample"})
+        for approve in (False, True):
+            s.handle("F3")
+            s.handle("ENTER")
+            self.finish(s)
+            s.handle("ENTER")
+            self.assertIn("first file", s.detail)
+            s.handle("u")
+            deadline = time.monotonic() + 2
+            while not s.questions and time.monotonic() < deadline:
+                s.drain()
+                time.sleep(0.005)
+            self.assertTrue(s.questions)
+            self.assertIn("削除", s.questions[0].detail)
+            self.assertTrue((self.root / "first file").exists())
+            if approve:
+                s.handle("y")
+            s.handle("ENTER")
+            self.finish(s)
+            self.assertEqual((self.root / "first file").exists(), not approve)
+            self.assertTrue((self.root / "other").exists())
+        self.assertEqual(s.editor.text, "保存する下書き")
+
     def test_image_is_attached_only_on_submit(self):
         s = self.session()
         image = Media("image/png", "aW1hZ2U=")

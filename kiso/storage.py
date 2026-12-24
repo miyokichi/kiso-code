@@ -6,6 +6,7 @@ import contextlib
 import json
 import os
 import sqlite3
+import stat
 import threading
 import time
 import uuid
@@ -47,6 +48,10 @@ CREATE TABLE IF NOT EXISTS workers(
 
 def _unpack(blob):
     return None if blob is None else zlib.decompress(blob)
+
+
+def _identity(info):
+    return info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
 class Store:
@@ -240,6 +245,40 @@ class Store:
     def history(self, sid, *, full=False):
         return [Message.decode(json.loads(r["data"])) for r in self.log(sid, full=full)]
 
+    def conversation_texts(self, sid):
+        """Yield original turns, newest first. Never return native payloads or tool arguments."""
+        with self.lock:
+            try:
+                self.db.execute("SELECT json_valid('{}')")
+                extract = (
+                    "CASE WHEN json_valid(data) THEN COALESCE("
+                    "json_extract(data, '$.display_text'), json_extract(data, '$.text')) END"
+                )
+            except sqlite3.OperationalError:
+                # Python also runs with older SQLite builds without JSON1.
+                extract = "data"
+            rows = self.db.execute(
+                f"SELECT idx, stamp, kind, {extract} AS body FROM messages "
+                "WHERE sid=? AND kind IN ('user', 'assistant') ORDER BY idx DESC",
+                (sid,),
+            )
+            try:
+                for row in rows:
+                    body = row["body"]
+                    if extract == "data":
+                        try:
+                            data = json.loads(body)
+                        except ValueError:
+                            continue
+                        body = data.get("display_text", data.get("text"))
+                    if body and isinstance(body, str):
+                        if row["kind"] == "user":
+                            # Older sessions may predate display_text.
+                            body = body.partition("\n\nAttached file ")[0]
+                        yield row["idx"], row["stamp"], row["kind"], body
+            finally:
+                rows.close()
+
     def compact(self, sid, summary, retained, expected):
         """Publish a summary and its complete suffix in a single transaction."""
         with self.write() as db:
@@ -370,40 +409,103 @@ class Store:
                 )
             atomic_write(path, after, mode=mode)
 
-    def rewind(self, sid, checkpoint, *, verify, files=True, conversation=True, dry_run=False):
+    def rewind(
+        self,
+        sid,
+        checkpoint,
+        *,
+        verify,
+        files=True,
+        conversation=True,
+        dry_run=False,
+        only_path=None,
+        revision=None,
+    ):
         """Preflight every affected file and the hash chain before restoring any."""
         with self.write() as db:
-            row = db.execute(
-                "SELECT anchor FROM checkpoints WHERE idx=? AND sid=?", (checkpoint, sid)
-            ).fetchone()
-            if not row:
-                raise KisoError("Unknown checkpoint for this session")
-            changes = list(
-                db.execute(
-                    "SELECT x.* FROM changes x JOIN checkpoints c ON x.checkpoint=c.idx "
-                    "WHERE c.sid=? AND c.idx>=? AND x.undone=0 ORDER BY x.idx DESC",
-                    (sid, checkpoint),
-                )
+            query = (
+                "SELECT x.* FROM changes x JOIN checkpoints c ON x.checkpoint=c.idx "
+                "WHERE c.sid=? AND x.undone=0"
             )
-            targets, current = {}, {}
+            if only_path is not None:
+                if conversation or not files or checkpoint is not None:
+                    raise KisoError("Select just one file or a checkpoint")
+                query += " AND x.path=?"
+                params = (sid, str(only_path))
+            else:
+                row = db.execute(
+                    "SELECT anchor FROM checkpoints WHERE idx=? AND sid=?", (checkpoint, sid)
+                ).fetchone()
+                if not row:
+                    raise KisoError("Unknown checkpoint for this session")
+                query += " AND c.idx>=?"
+                params = (sid, checkpoint)
+            targets, current, identities = {}, {}, {}
+            ids = []
+            total = 0
             if files:
-                for x in changes:
+                for x in db.execute(query + " ORDER BY x.idx DESC", params):
+                    ids.append((x["idx"],))
                     p = Path(x["path"])
-                    verify(p)
                     if p not in current:
-                        if p.is_symlink() or not p.is_file():
+                        verify(p)
+                        if p.is_symlink() or not p.is_file() or p.resolve() != p:
                             raise KisoError(f"Cannot rewind missing or replaced file: {p}")
-                        current[p] = (p.read_bytes(), p.stat().st_mode & 0o777)
+                        info = p.stat()
+                        if only_path is not None and info.st_size > 8 * 1024 * 1024:
+                            raise KisoError("File is too large to restore")
+                        identities[p] = _identity(info)
+                        current[p] = (p.read_bytes(), stat.S_IMODE(info.st_mode))
                     after = targets.get(p, current[p])[0]
                     if after is None or digest(after) != x["after_hash"]:
                         raise KisoError(f"External changes detected. Nothing restored: {p}")
-                    targets[p] = (_unpack(x["before"]), x["before_mode"])
+                    if only_path is not None:
+                        mode = x["before_mode"] if x["before_mode"] is not None else 0o600
+                        if targets.get(p, current[p])[1] != mode:
+                            raise KisoError(
+                                "ファイルの権限が変更されています。復元を中止しました。"
+                            )
+                    before = _unpack(x["before"])
+                    total += len(before or b"")
+                    if only_path is not None and total > 64 * 1024 * 1024:
+                        raise KisoError("復元対象の履歴が大きすぎます。")
+                    targets[p] = (before, x["before_mode"])
+            if only_path is not None:
+                if not ids:
+                    raise KisoError(
+                        "この会話で復元できる編集が見つかりません。/diff で確認してください。"
+                    )
+                before = targets[only_path][0]
+                after = current[only_path][0]
+                stamp = digest(
+                    dumps(
+                        [
+                            sid,
+                            str(only_path),
+                            ids,
+                            identities[only_path],
+                            digest(before) if before is not None else None,
+                            digest(after),
+                        ]
+                    ).encode()
+                )
+                if dry_run:
+                    return {"before": before, "after": after, "revision": stamp, "edits": len(ids)}
+                if not revision or revision != stamp:
+                    raise KisoError(
+                        "確認後にファイルまたは編集履歴が変わりました。再度確認してください。"
+                    )
             if dry_run:
                 return [str(p) for p in targets]
             restored = []
             try:
                 for p, (before, mode) in targets.items():
-                    if p.read_bytes() != current[p][0]:
+                    if (
+                        p.is_symlink()
+                        or p.resolve() != p
+                        or _identity(p.stat()) != identities[p]
+                        or p.read_bytes() != current[p][0]
+                    ):
                         raise KisoError(f"File changed during restore: {p}")
                     if before is None:
                         p.unlink()
@@ -411,9 +513,7 @@ class Store:
                         atomic_write(p, before, mode=mode)
                     restored.append(p)
                 if files:
-                    db.executemany(
-                        "UPDATE changes SET undone=1 WHERE idx=?", [(x["idx"],) for x in changes]
-                    )
+                    db.executemany("UPDATE changes SET undone=1 WHERE idx=?", ids)
                 if conversation:
                     db.execute("DELETE FROM messages WHERE sid=? AND idx>?", (sid, row["anchor"]))
                     db.execute("DELETE FROM checkpoints WHERE sid=? AND idx>=?", (sid, checkpoint))

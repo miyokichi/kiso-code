@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from . import __version__
 from .io import resolve_answer
 from .keybindings import ALT, Keymap
-from .line_editor import Editor, cells, fit, wrap
+from .line_editor import MAX_DRAFT, Editor, cells, fit, wrap
 from .picker import Picker, Selection, one_line
 from .terminal_io import clipboard_image, edit_draft
 from .util import Cancelled, KisoError, clip, dumps, redact, terminal
@@ -22,6 +22,7 @@ from .util import Cancelled, KisoError, clip, dumps, redact, terminal
 KEY_HELP = """全画面のキー操作
 Enter 送信・待ち行列へ追加    Alt+Enter / Ctrl+J 改行    Tab 補完
 F2 / Alt+K コマンドとスキル    F3 / Alt+G 差分    F4 / Alt+T テストで検証
+F5 / Alt+M ファイルと定義を挿入    /search 語句 過去の会話を検索    /undo-file パス 1 件復元
 Alt+P モデル選択    Shift+Tab モード    Ctrl+X = / - 推論量を変更
 Ctrl+O 記録を検索    Ctrl+T タスク    /resume 会話を選択    /diff 差分    Esc 2 回 復元
 Ctrl+S 下書きを退避・復元    Ctrl+G 外部エディタ    Ctrl+_ 入力を元に戻す
@@ -192,7 +193,7 @@ class Screen:
             self.append(0, "\n何から始めますか？\n")
             self.append(
                 4,
-                "  F2  コマンドとスキルを検索    @ + Tab  ファイルを参照\n"
+                "  F2  コマンドとスキルを検索    F5  ファイル・定義を挿入\n"
                 "  F3  この会話と Git の差分    F4  テストで検証\n"
                 "  /pin  残しておく方針を固定    /resume  前の会話を続ける\n",
             )
@@ -328,6 +329,8 @@ class Screen:
                 source.loading = False
                 if self.picker is source:
                     if isinstance(result, Picker):
+                        if result.mode == "project":
+                            result.filter(source.query)
                         self.picker = result
                     else:
                         source.note = "取得できませんでした。 " + one_line(result)
@@ -374,7 +377,12 @@ class Screen:
                 "/rewind": "checkpoints",
                 "/diff": "compare",
             }
-            if not self.agent.options.disable_slash and text in menus:
+            name, _, query = text.partition(" ")
+            if not self.agent.options.disable_slash and (
+                name == "/map" or name == "/search" and query.strip()
+            ):
+                self.open_picker("project" if name == "/map" else "past", query.strip())
+            elif not self.agent.options.disable_slash and text in menus:
                 self.open_picker(menus[text])
             elif text in ("/q", "/quit", "/exit"):
                 self.exiting = True
@@ -403,14 +411,27 @@ class Screen:
             self.editor.discard()
         self.dirty = True
 
-    def open_picker(self, mode):
-        if self.agent.options.disable_slash and mode in ("palette", "checks", "compare"):
+    def open_picker(self, mode, query=""):
+        if self.agent.options.disable_slash and mode in (
+            "palette",
+            "checks",
+            "compare",
+            "project",
+            "past",
+        ):
             self.completion = "コマンドは無効です。"
             return
-        if self.thread and mode in ("models", "sessions"):
+        if self.thread and mode in ("models", "sessions", "project", "past"):
             self.completion = "処理が完了してから開いてください。"
             return
         try:
+            if mode in ("project", "past"):
+                title = "ファイルと定義" if mode == "project" else "会話の検索"
+                self.picker = Picker(self.agent, mode, title, "ローカルで検索中…", [])
+                self.picker.query = query
+                self.picker.loading = True
+                self.start(self.picker)
+                return
             self.picker = getattr(Picker, mode)(self.agent)
             if mode == "palette" and re.fullmatch(r"/\S*", self.editor.text):
                 self.picker.filter(self.editor.text[1:])
@@ -421,7 +442,20 @@ class Screen:
     def pick(self, key):
         menu = self.picker
         if key in ("ESC", "\x03", "\x04") or (
-            key in ("MODELS", "\x0f", "\x14", "PALETTE", "CHECKS", "DIFF", "F2", "F3", "F4")
+            key
+            in (
+                "MODELS",
+                "\x0f",
+                "\x14",
+                "PALETTE",
+                "CHECKS",
+                "DIFF",
+                "F2",
+                "F3",
+                "F4",
+                "F5",
+                "PROJECT_MAP",
+            )
             and self.detail is None
         ):
             if self.detail is not None:
@@ -446,13 +480,31 @@ class Screen:
             "WHEELDOWN": self.session.scroll_speed,
         }
         enter = key in ("\r", "\n", "ENTER")
+        if enter and menu and menu.mode == "project":
+            # Enter inserts the same reference from the results and preview.
+            self.detail = None
         if self.detail is not None:
-            if enter or key in ("q", "?"):
+            if (
+                key in ("u", "U")
+                and menu
+                and menu.current
+                and menu.current.restorable
+                and not self.thread
+            ):
+                self.picker = self.detail = None
+                self.start(menu.selection())
+            elif enter or key in ("q", "?"):
                 self.detail = None
             else:
                 self.detail_scroll = max(0, self.detail_scroll + step.get(key, 0))
-        elif menu.loading:
+        elif menu.loading and menu.mode != "project":
             return
+        elif key == "\t" and menu.mode == "project" and menu.current:
+            try:
+                self.detail = menu.preview(self.agent)
+                self.detail_scroll = 0
+            except (KisoError, OSError, ValueError) as exc:
+                menu.note = one_line(str(exc))
         elif key in ("HOME", "END"):
             menu.move(len(menu.matches) * (-1 if key == "HOME" else 1))
         elif key in ("LEFT", "RIGHT", "EFFORT_UP", "EFFORT_DOWN") and menu.mode in (
@@ -480,7 +532,28 @@ class Screen:
                 self.start(menu)
         elif enter and menu.current:
             item = menu.current
-            if item.kind == "draft":
+            if item.kind == "reference":
+                editor = self.editor
+                if editor.text.lstrip().startswith(("/", "!")):
+                    menu.note = (
+                        "通常のメッセージに挿入してください。Ctrl+S で下書きを退避できます。"
+                    )
+                    return
+                pos = editor.cursor
+                prefix = " " if pos and not editor.text[pos - 1].isspace() else ""
+                suffix = "" if editor.text[pos : pos + 1].isspace() else " "
+                token = prefix + item.key + suffix
+                if len(editor.text) + len(token) > MAX_DRAFT:
+                    menu.note = "挿入する空きがありません。入力を短くしてください。"
+                    return
+                editor.replace(pos, pos, token)
+                self.picker = None
+                self.completion = (
+                    "参照を挿入しました  ·  行番号を編集できます  ·  Ctrl+_ で元に戻す"
+                    if self.agent.file_mentions
+                    else "自動添付オフ  ·  参照は文字列のみです"
+                )
+            elif item.kind == "draft":
                 draft = self.editor.text
                 if self.editor.media or (
                     draft.strip()
@@ -618,7 +691,10 @@ class Screen:
             self.partial = ""
             self.lines.clear()
             self.scroll = 0
-        elif key in ("DIFF", "F3", "PALETTE", "F2", "CHECKS", "F4") and not question:
+        elif (
+            key in ("DIFF", "F3", "PALETTE", "F2", "CHECKS", "F4", "F5", "PROJECT_MAP")
+            and not question
+        ):
             mode = {
                 "DIFF": "compare",
                 "F3": "compare",
@@ -626,6 +702,8 @@ class Screen:
                 "F2": "palette",
                 "CHECKS": "checks",
                 "F4": "checks",
+                "F5": "project",
+                "PROJECT_MAP": "project",
             }[key]
             if self.thread and mode != "palette":
                 self.completion = "処理が完了してから開いてください。"
@@ -766,7 +844,13 @@ class Screen:
                         else 0
                     )
                 draw(2 + i, 2, line, style)
-            draw(height - 1, 1, "Esc 戻る   ↑↓ 移動   PgUp/PgDn ページ移動", 4, c.A_DIM)
+            action = ""
+            if menu and menu.current:
+                if menu.current.restorable:
+                    action = "U このファイルを戻す…   "
+                elif menu.mode == "project":
+                    action = "Enter 参照を挿入   "
+            draw(height - 1, 1, action + "Esc 戻る   ↑↓ 移動   PgUp/PgDn ページ移動", 4, c.A_DIM)
             with contextlib.suppress(c.error):
                 w.move(0, 5)
             return
@@ -780,7 +864,7 @@ class Screen:
         stride = 2 if height >= 14 else 1
         self.page_size = max(1, (height - 6) // stride)
         start = min(max(0, menu.index - self.page_size // 2), max(0, shown - self.page_size))
-        if not shown:
+        if not shown and not menu.loading:
             draw(5, 2, "該当する項目はありません。", 4)
         for i, item in enumerate(menu.matches[start : start + self.page_size]):
             selected = start + i == menu.index
@@ -894,7 +978,7 @@ class Screen:
             if q
             else "Esc 中断   Enter 予約   Ctrl+T タスク   Ctrl+O 記録   ? 操作"
             if self.thread
-            else "F2 検索   F3 差分   F4 検証   ? 操作   Alt+P モデル   ⇧Tab 権限   Ctrl+T タスク   Ctrl+D 終了"
+            else "F2 検索   F3 差分   F4 検証   F5 定義   ? 操作   Alt+P モデル   ⇧Tab 権限   Ctrl+D 終了"
             if width >= 38
             else "F2 検索  ? 操作"
         )
@@ -1022,6 +1106,7 @@ class Screen:
             ("KEY_F2", "F2"),
             ("KEY_F3", "F3"),
             ("KEY_F4", "F4"),
+            ("KEY_F5", "F5"),
         ):
             if hasattr(c, symbol):
                 self.bindings[getattr(c, symbol)] = action

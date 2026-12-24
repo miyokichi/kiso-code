@@ -27,6 +27,7 @@ class Choice:
     key: str
     label: str
     detail: str = ""
+    restorable: bool = False
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,8 @@ class Selection:
             return session._swap_session(a.store.resolve(a.config.root, item.key), "resume")
         if item.kind == "rewind":
             return session.execute("/rewind " + item.key)
+        if item.kind == "view" and item.restorable:
+            return session.undo_file(item.label)
         if item.kind == "backend":
             selected = a.switch_model(backend=item.key)
         elif item.kind == "alias":
@@ -64,6 +67,7 @@ class Picker:
         self.query = ""
         self.items = self.matches = list(items)
         self.loading = False
+        self.project = None
 
     @classmethod
     def palette(cls, a):
@@ -77,6 +81,8 @@ class Picker:
             "review",
             "verify",
             "diff",
+            "map",
+            "search",
             "pin",
             "diagnose",
             "test-gen",
@@ -161,7 +167,43 @@ class Picker:
             raise KisoError("接続先が変わりました。")
         if self.mode == "compare":
             return self.changes(a)
+        if self.mode == "project":
+            from .project_map import index
+
+            catalog = index(a.policy)
+            menu = Picker(a, "project", "ファイルと定義", "", [])
+            menu.project = catalog
+            return menu
+        if self.mode == "past":
+            from .history_search import title
+
+            result = a.search_history(self.query, limit=100)
+            items = [
+                Choice(
+                    "close" if hit["session_id"] == a.sid else "resume",
+                    hit["session_id"],
+                    ("現在  ·  " if hit["session_id"] == a.sid else "") + hit["snippet"],
+                    title(hit),
+                )
+                for hit in result["matches"]
+            ]
+            note = "Enter で再開  ·  各会話の最新の一致を表示  ·  /search で再検索"
+            if result["truncated"]:
+                note = "最新 100 会話のみ表示  ·  " + note
+            return Picker(a, "past", "会話の検索  ·  " + self.query, note, items)
         return self.catalog(a)
+
+    def preview(self, a):
+        from .references import references
+
+        ref = next(references(self.current.key))
+        data = a.preview_file(ref.path, ref.first or 1, ref.last)
+        info = (
+            f"選択範囲  ·  約 {data['tokens']} tokens"
+            if ref.first
+            else f"ファイル全体の参照  ·  先頭 {data['last']} 行を表示"
+        )
+        return f"{ref.token}  ·  {info}  ·  全 {data['lines']} 行\n\n{data['text']}"
 
     def catalog(self, a):
         data = inventory(a.config, self.route, "list")
@@ -229,7 +271,7 @@ class Picker:
             a,
             "compare",
             "差分を確認",
-            "比較範囲を選択します。ファイルの復元は /rewind から行えます。",
+            "この会話の差分を開いて U で 1 ファイルを復元  ·  /rewind で依頼単位の復元",
             entries,
         )
 
@@ -248,7 +290,13 @@ class Picker:
                 note = "一部の差分は出力上限のため省略しました。"
             changes = report["files"]
         entries = [
-            Choice("view", row["diff"], row["path"], stats(row) + "  ·  " + row["path"])
+            Choice(
+                "view",
+                row["diff"],
+                row["path"],
+                stats(row) + "  ·  " + row["path"],
+                restorable=item.key == "session" and row.get("state") in ("added", "modified"),
+            )
             for row in changes
         ]
         return Picker(a, "files", "変更ファイル  ·  " + one_line(item.label), note, entries)
@@ -348,6 +396,37 @@ class Picker:
             " " if query.endswith(" ") and len(query) < 128 else ""
         )
         key = self.query.strip().casefold()
+        if self.project is not None:
+            from .project_map import find
+
+            try:
+                report = find(self.project, key, limit=250)
+            except KisoError as exc:
+                self.note = str(exc)
+                self.items = self.matches = []
+                self.index = 0
+                return
+            self.items = self.matches = [
+                Choice(
+                    "reference",
+                    row["reference"],
+                    row["name"] or row["path"],
+                    (
+                        row["kind"] + ("  ·  " if row["exact"] else " 宣言行  ·  ")
+                        if row["name"]
+                        else "ファイル  ·  "
+                    )
+                    + row["reference"],
+                )
+                for row in report["items"]
+            ]
+            self.note = (
+                f"{report['matches']} 件一致  ·  Tab 内容確認  ·  Enter 挿入  ·  空白で絞り込み"
+            )
+            if report["limited"] or report["matches"] > len(self.matches):
+                self.note = "一部を表示  ·  " + self.note
+            self.index = 0
+            return
         self.matches = [
             item
             for item in self.items

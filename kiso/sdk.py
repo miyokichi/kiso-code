@@ -141,9 +141,34 @@ class AsyncAgent:
                 with contextlib.suppress(asyncio.CancelledError):
                     await asyncio.shield(task)
 
-    async def diff(self, checkpoint=None):
+    async def _local(self, method, *args, **kwargs):
+        # A cancelled caller must not release the session while the worker is
+        # still using the database or finishing a confirmed file operation.
         async with self._lock:
-            return await asyncio.to_thread(self.session.diff, checkpoint)
+            task = asyncio.create_task(asyncio.to_thread(method, *args, **kwargs))
+            try:
+                return await asyncio.shield(task)
+            except asyncio.CancelledError:
+                with contextlib.suppress(Exception):
+                    await task
+                raise
+
+    async def project_map(self, query="", *, limit=60):
+        return await self._local(self.session.project_map, query, limit=limit)
+
+    async def preview_file(self, path, first=1, last=None):
+        return await self._local(self.session.preview_file, path, first, last)
+
+    async def search_history(self, query, *, current_only=False, limit=30):
+        return await self._local(
+            self.session.search_history, query, current_only=current_only, limit=limit
+        )
+
+    async def undo_file(self, path, *, dry_run=True, revision=None):
+        return await self._local(self.session.undo_file, path, dry_run=dry_run, revision=revision)
+
+    async def diff(self, checkpoint=None):
+        return await self._local(self.session.diff, checkpoint)
 
     async def switch_model(self, model=None, *, backend=None, literal=False):
         async with self._lock:

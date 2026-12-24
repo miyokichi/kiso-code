@@ -53,6 +53,19 @@ with Agent(
 
 [examples/offline_sdk.py](../examples/offline_sdk.py) は固定応答で実際に編集、接続先変更、ファイル復元を行うサンプルです。
 
+### コードと会話の検索
+
+以下は `Agent` のメソッドです。`AsyncAgent` では同じシグネチャで `await` を付けます。これらの操作にモデルの呼び出しはありません。
+
+| 呼び出し | 戻り値 |
+| --- | --- |
+| `session.project_map("名前", limit=60)` | `items` にパス、定義名、開始・終了行、`reference` を格納。`limited` が真なら一部のファイルや定義を省略 |
+| `session.preview_file("src/app.py", 3, 8)` | `text` に行番号付きの抜粋、`lines` に総行数、`tokens` に概算、`reference` に入力用の文字列。終了行を省くと最大 20 行 |
+| `session.search_history("語句", current_only=True, limit=30)` | `matches` に会話 ID と発言の抜粋。`current_only` の既定値は `False`。会話を一つだけ公開するアプリでは `True` を指定 |
+| `session.undo_file("src/app.py")` | `reason`、`diff`、`delete`、確認時点の `revision`。既定はプレビュー |
+
+ホスト側で対象と差分を表示し、明示的な承認を受けた後に `session.undo_file(path, dry_run=False, revision=plan["revision"])` で適用します。`delete` が真なら、この会話で新規作成したファイルが削除されます。`Options(disable_file_mentions=True)` で入力の `@` 参照を文字列として扱えます。[対象範囲と上限](NAVIGATION.md) も参照してください。
+
 ### 検証とモデルの指定
 
 同期 API の `Options` には次の項目を渡せます。設定例の `reader` と `coder` は登録済みのプロファイルを想定しています。

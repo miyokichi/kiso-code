@@ -184,6 +184,7 @@ def detach(a, ns, prompt):
         ("--no-auto-route", not a.options.routing),
         ("--strict-mcp-config", a.options.strict_mcp),
         ("--disable-slash-commands", a.options.disable_slash),
+        ("--no-file-mentions", not a.file_mentions),
         ("--exclude-dynamic-system-prompt-sections", a.options.separate_context),
         ("--forward-subagent-text", a.options.forward_subagents),
         ("--code-mode", ns.code_mode),
@@ -319,9 +320,9 @@ def worker(file):
                 if tree:
                     policy.cwd = policy.root = tree
                     policy.roots = [tree]
-                db.append(sid, Message("user", "!" + ns.execute))
+                db.append(sid, Message("user", "!" + ns.execute), "shell")
                 output = shell.run("Bash", {"command": ns.execute, "timeout": 3600000}, cancel=stop)
-                db.append(sid, Message("assistant", output.text))
+                db.append(sid, Message("assistant", output.text), "shell")
             rc = int(output.error)
             print(
                 dumps(

@@ -126,6 +126,11 @@ def terminal(value: Any) -> str:
     return _CONTROL.sub("", str(value))
 
 
+def printable_path(name: str) -> bool:
+    """Permit ideographic spaces in path labels while excluding control characters."""
+    return name.replace("\u3000", " ").isprintable()
+
+
 def sensitive(key: str) -> bool:
     return bool(_SECRET.search(key))
 

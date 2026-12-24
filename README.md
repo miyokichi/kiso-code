@@ -7,7 +7,9 @@ Anthropic の公式製品ではありません。Claude Code 本体、公式 SDK
 
 [画面と操作のガイド](docs/WORKFLOWS.md) · [コマンドを検索](docs/COMMANDS.md) · [モデル設定](docs/MODELS.md) · [変更履歴](CHANGELOG.md)
 
-0.2.0 では、`/verify --fix` でテストを実行し、失敗した場合にモデルに修正を任せて再検証できます。調査・実装・レビューでモデルを使い分けるには [`--auto-route` の設定](docs/WORKFLOWS.md#依頼ごとにモデルを選ぶ)、同じ課題で性能を比較するには [`kiso bench` の使い方](docs/WORKFLOWS.md#同じ課題で比較する)を参照してください。
+**0.3.0 の新機能**　[ファイルや関数を検索して必要な行だけを添付](docs/NAVIGATION.md)できます。ブラウザは「コード」、全画面端末は F5 から開きます。`/search 検索語` で以前の会話を探し、`/undo-file パス` で特定のファイルだけを戻せます。
+
+テスト失敗時の修正と再検証には [`/verify --fix`](docs/WORKFLOWS.md#テストを起点に修正する)、調査・実装・レビューごとのモデル選択には [`--auto-route`](docs/WORKFLOWS.md#依頼ごとにモデルを選ぶ)、同じ課題での性能比較には [`kiso bench`](docs/WORKFLOWS.md#同じ課題で比較する) を使えます。
 
 ![会話、変更、検証をまとめた Kiso Code の操作画面](docs/assets/panel.png)
 
@@ -20,6 +22,7 @@ git clone https://github.com/miyokichi/kiso-code.git
 cd kiso-code
 uv sync --locked
 uv run kiso --version
+uv run kiso map LocalAdapter.complete
 uv run kiso --bare --demo --no-session-persistence -p 'ファイルを一覧にして'
 ```
 
@@ -79,7 +82,7 @@ python3 kiso.pyz --bare --demo -p --no-session-persistence 'ファイルを一�
 ソースから `python3 -m kiso` でも実行できます。ビルド済み wheel をインストールする場合は次の手順です。
 
 ```sh
-python3 -m pip install --no-index --no-deps ./kiso_code-0.2.0-py3-none-any.whl
+python3 -m pip install --no-index --no-deps ./kiso_code-0.3.0-py3-none-any.whl
 kiso doctor
 ```
 

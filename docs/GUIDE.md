@@ -67,6 +67,7 @@ Git で管理している場所では `/diff` で作業ツリー全体を確認�
 ### 通常の端末
 
 - `@src/main.py` または `@"dir with spaces/file.txt"` で読み取り可能なファイルを添付します。1 回に最大 12 個までです。メールアドレスの途中の `@` は展開されません。
+- `@src/main.py#L10-L30` は 10〜30 行目だけを添付します。`--no-file-mentions` で自動添付を止められます。`/map 名前` で定義の範囲を確認できます。[操作例と対象範囲](NAVIGATION.md) を参照してください。
 - `@src/ma` に続けて Tab を押すと、閲覧できるパスを補完します。`*`、`?`、`[` はファイル名として扱います。全画面では空白を含むパスも引用符の中で続けて補完できます。
 - `!git status --short` はローカルで Bash ツールを呼びます。許可の判定を通り、コマンドと出力が会話に記録されます。秘密情報の表示には使わないでください。
 - 行末の `\` と Enter で次行へ進みます。readline があれば Tab 補完、矢印、Ctrl+R と `/vim` が使えます。`/focus` はツール表示を抑えます。`/color plain`、`--no-color`、`--ax-screen-reader` を指定すると端末の色を抑制します。
@@ -267,7 +268,8 @@ Web 検索は `KISO_SEARCH_URL` に設定した SearXNG の JSON 検索エンド
 | 文脈の管理 | `/pin 方針`、`/pins`、`/unpin 1`、`/context`、`/compact 残したい内容`、`/autocompact 12000`、`/autocompact off` |
 | 履歴に残さない追加の質問 | `/btw 質問`、`/recap`。現在の履歴を使ってツールなしで問い合わせます。利用量は記録します |
 | 会話の書き出し | `/export 記録.md`、`kiso export ID file.jsonl`、`kiso history ID`、`/copy 2` |
-| 取り消し | `/rewind`、`/rewind 番号 files`、`/rewind 番号 chat`、`/rewind 番号 both`、`/undo` |
+| 発言の検索 | `/search 検索語`、`kiso search 検索語 --resume 会話ID` |
+| 取り消し | `/undo-file パス`、`/rewind`、`/rewind 番号 files`、`/rewind 番号 chat`、`/rewind 番号 both`、`/undo` |
 | 統計 | `/usage` はモデル別の使用量、`/insights` はプロジェクト全体の呼び出し回数などを表示します |
 
 チェックポイントは依頼の開始前に作られます。ファイルの復元はその番号以降の Kiso ファイルツールによる変更を対象にします。新規作成ファイルは削除対象になります。内容が別の処理で変わっているときは復元を中止します。`chat` を選ぶと、該当範囲の会話とチェックポイントを削除します。そこでのファイル復元情報も失われるため、両方戻したければ最初に `both` を選びます。タスク、費用、シェルや外部ツールの副作用、子エージェントの別セッションは一緒には戻りません。分岐はファイルや過去の復元用データを複製しません。

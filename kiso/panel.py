@@ -1,5 +1,7 @@
 """Static, self-contained local control panel. All user data is inserted as text."""
 
+from . import panel_navigation
+
 HTML = r"""<!doctype html>
 <html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -193,6 +195,7 @@ fieldset{border:0;margin:0 0 15px;min-width:0;padding:0}legend{font-weight:600;m
 @media(max-width:365px){nav{gap:12px}nav button svg{display:none}#activeModel{max-width:26%}.fresh textarea{min-height:50px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 
+__NAV_STYLE__
 </style></head>
 <body>
 <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -243,8 +246,9 @@ fieldset{border:0;margin:0 0 15px;min-width:0;padding:0}legend{font-weight:600;m
 <button id="chatTab" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M5 4h14q2 0 2 2v9q0 2-2 2H9l-5 4V6q0-2 1-2zM9 9h7m-7 4h4"/></svg>会話</button>
 <button id="diffTab" aria-pressed="false"><svg><use href="#diff"/></svg>変更<span id="fileCount" hidden></span></button>
 <button id="testTab" aria-pressed="false"><svg><use href="#check"/></svg>検証<span id="checkStatus" hidden></span></button>
-<div class="spacer"></div><button id="activeModel" title="モデルと権限の設定"></button>
+<div class="spacer"></div><button id="findOpen" aria-label="会話を検索" aria-controls="chatFind" aria-expanded="false" title="会話を検索  Ctrl + Shift + F"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></svg></button><button id="activeModel" title="モデルと権限の設定"></button>
 </nav>
+__NAV_FIND__
 <div id="scroll">
 <section class="width" id="welcome">
 <div class="heroLogo"><svg><use href="#mark"/></svg></div>
@@ -285,6 +289,7 @@ fieldset{border:0;margin:0 0 15px;min-width:0;padding:0}legend{font-weight:600;m
 <button class="icon" type="button" id="attach" aria-label="画像を添付" title="画像を添付・ドロップ・貼り付け"><svg viewBox="0 0 24 24"><path d="m8 12 7-7a4 4 0 0 1 6 6l-9 9a6 6 0 0 1-9-9l9-9m5 6-8 8a2 2 0 0 1-3-3l8-8"/></svg></button>
 <button class="icon" type="button" id="mention" aria-label="ファイルを参照" title="ファイル参照">@</button>
 <button class="icon" type="button" id="slash" aria-label="コマンドを挿入" title="コマンドを挿入">/</button>
+<button type="button" id="projectOpen" title="ファイルや定義を検索  Ctrl + P" aria-label="ファイルや定義を検索"><svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg><span>コード</span></button>
 <div class="spacer"></div><span class="caption">Shift + Enter で改行</span>
 <button type="button" id="stop" hidden>停止</button>
 <button type="submit" id="send" class="primary">送信<svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
@@ -295,6 +300,7 @@ fieldset{border:0;margin:0 0 15px;min-width:0;padding:0}legend{font-weight:600;m
 <button data-prompt="既存のテストを調べて、不足しているテストケースを提案してください。"><svg><use href="#check"/></svg><span>テストを検討<small>不足しているケースを探す</small></span><svg><use href="#arrow"/></svg></button>
 </div></div></footer>
 </main>
+__NAV_DIALOG__
 <dialog id="palette" aria-labelledby="paletteTitle">
 <div class="row"><h2 id="paletteTitle">コマンドとスキル</h2><button class="icon" id="closePalette" aria-label="コマンドを閉じる"><svg><use href="#close"/></svg></button></div>
 <input type="search" id="searchCommands" placeholder="名前や機能で検索" aria-label="コマンドとスキルを検索" autocomplete="off">
@@ -483,6 +489,7 @@ function tick(){
  $('elapsed').textContent=Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0');
 }
 function workControls(){
+ $('projectOpen').disabled=!!state.busy;
  const away=state.busy&&page!=='chat';
  $('stopWork').hidden=!away;$('paletteOpen').hidden=!!away;
  $('elapsed').hidden=!state.busy;
@@ -495,6 +502,7 @@ async function refresh(){
  if(turn!==revision)return;state=snapshot;
  document.querySelector('header b').textContent=state.name||state.project;
  document.title=state.project+' · Kiso Code';
+ input.placeholder=state.file_mentions?'Kiso に依頼する…　@ ファイル　/ コマンド':'Kiso に依頼する…　@ は文字列のみ（自動添付オフ）';
  $('project').textContent=state.project;$('sid').textContent=state.session_id.slice(0,12);
  const ratio=Math.min(100,Math.round(state.tokens*100/state.context_window));
  $('tokens').textContent=formatNumber(state.tokens)+' / '+formatNumber(state.context_window)+' tokens';
@@ -577,6 +585,16 @@ async function changes(){
      const d=el('details'), label=el('summary', f.path);
      if(f.added!=null){label.append(el('span','   +'+f.added,'plus'),el('span',' −'+f.removed,'minus'))}
      d.append(label,patch(f.diff));d.open=i===0;holder.append(d);
+     if(state.slash&&['added','modified'].includes(f.state)&&f.path.trim()===f.path&&!f.path.includes('"')){
+       const actions=el('div',null,'fileAction'), restore=el('button','このファイルだけ戻す…');
+       if(f.state==='added')actions.append(el('small','新規作成したファイル'));
+       restore.onclick=async()=>{
+        if(state.busy||sending)return;
+        restore.disabled=true;
+        if(!await act('query',{prompt:'/undo-file "'+f.path+'"',model:state.model}))restore.disabled=false
+       };
+       actions.append(restore);d.append(actions)
+     }
     }
     $('undoButton').hidden=!rows.length;
   }
@@ -584,6 +602,7 @@ async function changes(){
 }
 function navigate(to){
  page=to;sidebar(false);hideHints();
+ if(to!=='chat')closeFind();
  for(const [id,section] of [['chat','scroll'],['diff','changes'],['test','checks']]){
   $(id+'Tab').setAttribute('aria-pressed',String(to===id));$(section).hidden=to!==id
  }
@@ -693,7 +712,8 @@ async function poll(){
    const {events}=await api('events?after='+seq);
    const stick=scrollArea.scrollHeight-scrollArea.scrollTop-scrollArea.clientHeight<130;
    for(const row of events){seq=row.seq;draw(row.event)}
-   if(stick)scrollArea.scrollTop=scrollArea.scrollHeight;
+   if(stick&&$('chatFind').hidden)scrollArea.scrollTop=scrollArea.scrollHeight;
+   if(!$('chatFind').hidden&&events.some(r=>r.event.type!=='stream_event'))searchChat(false);
    if(events.some(r=>r.event.type!=='stream_event'))await refresh();
    if(page==='diff'&&events.some(r=>r.event.type==='idle'))changes();
    if(page==='test'&&events.some(r=>r.event.type==='idle'))inspectCommand();
@@ -890,7 +910,9 @@ document.addEventListener('keydown',e=>{
  if(document.querySelector('dialog[open]')||e.isComposing||e.keyCode===229)return;
  if(e.key==='Escape'){sidebar(false);hideHints()}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openPalette()}
- if(e.key==='/'&&document.activeElement!==input&&document.activeElement?.tagName!=='SELECT'){e.preventDefault();openPalette()}
+ if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='f'){e.preventDefault();openFind()}
+ if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key.toLowerCase()==='p'){e.preventDefault();openProject()}
+ if(e.key==='/'&&!document.activeElement?.matches('input,select,textarea')){e.preventDefault();openPalette()}
 });
 $('profile').onchange=e=>{if(e.target.value)act('model',{profile:e.target.value})};
 $('mode').onchange=e=>act('mode',{mode:e.target.value});
@@ -909,5 +931,13 @@ $('dialog').oncancel=e=>{e.preventDefault();$('deny').click()};
 
 $('stop').onclick=$('stopWork').onclick=()=>act('interrupt',{});
 document.querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>addDraft(b.dataset.prompt));
+__NAV_SCRIPT__
 poll();
 </script></body></html>"""
+
+HTML = (
+    HTML.replace("__NAV_STYLE__", panel_navigation.STYLE)
+    .replace("__NAV_DIALOG__", panel_navigation.DIALOG)
+    .replace("__NAV_FIND__", panel_navigation.FIND)
+    .replace("__NAV_SCRIPT__", panel_navigation.SCRIPT)
+)
