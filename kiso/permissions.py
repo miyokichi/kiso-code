@@ -229,6 +229,7 @@ class Policy:
         settings = config.data.get("permissions", {})
         self.mode = mode or settings.get("defaultMode", "default")
         self.home, self.cwd, self.root = config.home, config.cwd, config.root
+        self.credential_path = config.dotenv.path if config.dotenv else None
         self.roots = config.roots(additional)
         self.restricted = config.restricted
         self.classify_all_shell = config.data.get("autoMode", {}).get("classifyAllShell", False)
@@ -360,6 +361,7 @@ class Policy:
             path = self.resolve(value, write=name in WRITE)
             protected = (
                 secret_file(path)
+                or path == self.credential_path
                 or secret_file(self.cwd / Path(value))
                 or (name in WRITE and bool(CONTROL.intersection(path.parts)))
             )

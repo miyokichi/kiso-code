@@ -70,7 +70,7 @@ def credentials(c, route, action):
         raise KisoError("Use auth status, login or logout")
     secure_dir(c.home)
     save_json(path, data)
-    return "Local credentials updated. Environment variables take precedence."
+    return "Local credentials updated. Environment variables and .env take precedence."
 
 
 def setup(session, kind, raw):
@@ -221,7 +221,7 @@ def action(session, name, raw):
         if not session._confirm(f"{name} for {r.name} using {r.key_env or '(no key)'}?"):
             return "Cancelled"
         answer = credentials(c, r, name)
-        key = c.getenv(r.key_env) or c.credentials().get(r.key_env, "")
+        key = c.api_key(r.key_env)
         a.engine.switch(r.change(key=key))
         return answer
     if name.startswith("setup-"):

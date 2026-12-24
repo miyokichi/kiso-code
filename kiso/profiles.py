@@ -86,6 +86,7 @@ def manage(c, ns):
         profiles[name] = fields
         # Check that the saved settings resolve to the same adapter and model.
         validate = Config.load(c.cwd, home=c.home, bare=True, settings={"profiles": profiles})
+        validate.dotenv = c.dotenv
         saved = validate.route(backend=name)
         if (saved.backend, saved.model, saved.base, saved.key_env) != (
             route.backend,
@@ -100,7 +101,9 @@ def manage(c, ns):
     elif action in ("default", "use"):
         if name == "script" or name not in {*profiles, *BACKENDS, *ALIASES}:
             raise KisoError("Select a built-in backend or saved user profile")
-        Config.load(c.cwd, home=c.home, bare=True, settings=data).route(backend=name)
+        validate = Config.load(c.cwd, home=c.home, bare=True, settings=data)
+        validate.dotenv = c.dotenv
+        validate.route(backend=name)
         data.pop("model", None)
         data["backend"] = name
         result = {"default": name}

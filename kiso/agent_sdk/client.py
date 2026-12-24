@@ -120,6 +120,7 @@ def _settings(o):
         safe=ns.safe_mode,
         restricted=o.restricted,
         local_models_only=o.local_models_only or ns.local_models_only,
+        env_file=o.env_file,
         bare=ns.bare,
     )
     c.environment = dict(o.env)

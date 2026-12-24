@@ -8,7 +8,9 @@
 | 型付きのメッセージや既存の Agent SDK 風コードを使う | `from kiso.agent_sdk import ClaudeSDKClient, ClaudeAgentOptions` |
 | 別プロセス、他言語、CI から使う | `kiso -p --output-format json`、または双方向の `stream-json` |
 
-上記はすべて Python 3.11 以降の標準ライブラリで利用できます。ライブラリとして読み込む場合は wheel をインストールするか、ソースのルートを Python のモジュール検索パスに含めます。
+上記はすべて Python 3.11 以降の標準ライブラリで利用できます。`uv sync --locked` 後に `uv run python examples/offline_sdk.py` で実行できます。wheel をインストールするか、ソースのルートを Python のモジュール検索パスに含める方法も使えます。
+
+`Config.load(".")` と `ClaudeAgentOptions(cwd=".")` は[プロジェクトの .env](MODELS.md#env-からの認証) を参照します。`env_file=False` で無効化でき、`env_file="別のパス"` でファイルを指定できます。`ClaudeAgentOptions(env={...})` で渡した認証情報が優先されます。プロセスの `os.environ` は変更しません。
 
 ```sh
 PYTHONPATH=. python3 -S examples/offline_sdk.py
@@ -147,7 +149,7 @@ python3 scripts/check_agent_sdk.py dist/kiso.pyz
 
 実モデルで確認するには、[llama.cpp による切り替え試験](MODELS.md#会話中に-api-と実モデルを両方変える)のサーバー 2 個を起動し、`python3 scripts/check_agent_sdk.py dist/kiso.pyz --live-switch` を実行します。検証時は公式クライアントから `reader:qwen3` でファイルを読み、`await client.set_model("editor")` で `editor:coder` に切り替えました。Python 側の `can_use_tool` で 1 回分の正確な編集だけを許可し、同じセッション ID のまま修正とテストが完了しました。接続先はループバックの 18644 番と 18645 番に固定しています。
 
-**公式クライアントからバージョンに関する警告が出ます。** Kiso は独自のバージョン `0.1.0` を返します。公式 CLI のバージョン番号や認証状態を名乗りません。確認したのは上記のクライアント版と操作に限られます。将来の SDK 更新、公式 CLI 専用のコントロール、クラウド連携には互換性を保証できません。
+**公式クライアントからバージョンに関する警告が出ます。** Kiso は独自のバージョンを返します。公式 CLI のバージョン番号や認証状態を名乗りません。確認したのは上記のクライアント版と操作に限られます。将来の SDK 更新、公式 CLI 専用のコントロール、クラウド連携には互換性を保証できません。
 
 ### 公式の TypeScript クライアントを接続した試験
 

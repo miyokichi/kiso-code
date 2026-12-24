@@ -1,0 +1,7 @@
+include .gitignore uv.lock CHANGELOG.md SECURITY.md
+recursive-include tests *.py
+recursive-include docs *.md *.json *.png
+recursive-include scripts *.py *.mjs
+recursive-include examples *.md *.py *.js *.json *.jsonl *.txt *.yml
+global-exclude .env .env.* credentials.json
+include .env.example

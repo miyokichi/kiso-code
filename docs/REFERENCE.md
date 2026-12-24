@@ -6,7 +6,7 @@
 
 | 対象 | 公開名 | 同名の登録 | 同名登録なし | Kiso にのみ登録された名前 |
 | --- | ---: | ---: | ---: | ---: |
-| [CLI の長いオプション](https://code.claude.com/docs/en/cli-reference) | 83 | 82 | 1 | 41 |
+| [CLI の長いオプション](https://code.claude.com/docs/en/cli-reference) | 83 | 82 | 1 | 43 |
 | [スラッシュコマンド](https://code.claude.com/docs/en/commands) | 132 | 118 | 14 | 27 |
 | [組み込みツール](https://code.claude.com/docs/en/tools-reference) | 60 | 57 | 3 | 4 |
 | [フックイベント](https://code.claude.com/docs/en/hooks) | 35 | 35 | 0 | 0 |
@@ -23,7 +23,7 @@
 
 ### Kiso 側だけにある名前
 
-`--allowed-tools` `--api-key-env` `--ask-tools` `--await-initialize` `--backend` `--background` `--background-timeout` `--base-url` `--code-mode` `--context-window` `--cwd` `--demo` `--disallowed-tools` `--help` `--home` `--initialize-fields` `--link-pr` `--literal-model` `--local-models-only` `--max-depth` `--max-tokens` `--no-color` `--no-stream` `--output-style` `--plan-mode-instructions` `--plan-model` `--plugin-dir-no-mcp` `--port` `--prices` `--provider` `--rc` `--require-tools` `--retries` `--sandbox` `--script` `--strip-thinking` `--temperature` `--timeout` `--tool-format` `--trust-project` `--tui`
+`--allowed-tools` `--api-key-env` `--ask-tools` `--await-initialize` `--backend` `--background` `--background-timeout` `--base-url` `--code-mode` `--context-window` `--cwd` `--demo` `--disallowed-tools` `--env-file` `--help` `--home` `--initialize-fields` `--link-pr` `--literal-model` `--local-models-only` `--max-depth` `--max-tokens` `--no-color` `--no-env-file` `--no-stream` `--output-style` `--plan-mode-instructions` `--plan-model` `--plugin-dir-no-mcp` `--port` `--prices` `--provider` `--rc` `--require-tools` `--retries` `--sandbox` `--script` `--strip-thinking` `--temperature` `--timeout` `--tool-format` `--trust-project` `--tui`
 
 
 ## スラッシュコマンド

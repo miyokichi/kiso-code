@@ -179,7 +179,7 @@ class CodeHost:
             path += ("&" if "?" in path else "?") + "api-version=7.1"
         url = self.base + "/" + path
         headers = {"Accept": "application/json", "User-Agent": "kiso-code"}
-        token = config.getenv(self.variable, "")
+        token = config.secret(self.variable, "")
         if token:
             if not token.isascii() or any(c.isspace() or not c.isprintable() for c in token):
                 raise KisoError("Invalid code host credential")

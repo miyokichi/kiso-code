@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+from .dotenv import EnvFile
 from .model_policy import CLAUDE_APIS, POLICY_KEYS, ModelPolicy
 from .util import Denied, KisoError, deep_merge, load_json, number, secure_dir, split_list
 
@@ -239,6 +240,7 @@ class Config:
     key_helpers: dict = field(default_factory=dict, repr=False, compare=False)
     code_host: CodeHost | None = field(default=None, init=False, repr=False)
     local_models_only: bool = False
+    dotenv: EnvFile | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self):
         if not isinstance(self.data.get("localModelsOnly", False), bool):
@@ -253,6 +255,31 @@ class Config:
     def getenv(self, key, default=None):
         return self.environment[key] if key in self.environment else os.getenv(key, default)
 
+    def secret(self, key, default=None):
+        """Only resolve credential names. Never import a project's environment."""
+        value = self.getenv(key)
+        if value or not self.dotenv:
+            return value if value is not None else default
+        return self.dotenv.get(key, default)
+
+    def api_key(self, key):
+        if not key:
+            return ""
+        return self.secret(key) or self.credentials().get(key, "")
+
+    def auth_source(self, route):
+        if route.key_helper:
+            return route.key_helper.purpose
+        if route.aws_credentials:
+            return "AWS environment" if self.getenv("AWS_ACCESS_KEY_ID") else ".env"
+        if not route.key or not route.key_env:
+            return "none"
+        if self.getenv(route.key_env):
+            return "environment"
+        if self.dotenv and self.dotenv.get(route.key_env):
+            return ".env"
+        return "local file"
+
     @classmethod
     def load(
         cls,
@@ -265,6 +292,7 @@ class Config:
         safe=False,
         restricted=False,
         local_models_only=False,
+        env_file=None,
         sources="user,project,local",
     ):
         cwd = Path(cwd or os.getcwd()).expanduser().resolve(strict=True)
@@ -370,6 +398,8 @@ class Config:
         if restricted:
             data["disableAllHooks"] = True
         ModelPolicy(data)
+        if env_file is None and (safe or bare or "local" not in enabled):
+            env_file = False
         return cls(
             cwd,
             root,
@@ -382,6 +412,7 @@ class Config:
             safe,
             restricted,
             local_models_only=local_models_only,
+            dotenv=EnvFile.load(root, env_file, warnings),
         )
 
     def model_policy(self, route):
@@ -578,6 +609,14 @@ class Config:
                     if self.getenv("ANTHROPIC_AUTH_TOKEN")
                     else next((b for b in order if self.getenv(BACKENDS[b][1])), None)
                 )
+                # An untrusted checkout must never silently move a local session
+                # to a hosted model by shipping an .env file.
+                if not choice and self.dotenv and (self.trusted or self.dotenv.explicit):
+                    choice = (
+                        "anthropic"
+                        if self.dotenv.get("ANTHROPIC_AUTH_TOKEN")
+                        else next((b for b in order if self.dotenv.get(BACKENDS[b][1])), None)
+                    )
                 if not choice:
                     saved = self.credentials()
                     choice = next((b for b in order if saved.get(BACKENDS[b][1])), None)
@@ -643,10 +682,13 @@ class Config:
             url, default_base = _cloud_urls(kind, opts, url, self.getenv)
         if (
             kind in ("anthropic", "foundry")
-            and self.getenv(prefix + "_AUTH_TOKEN")
             and "apiKeyEnv" not in opts
             and "apiKeyHelper" not in opts
             and key_env is None
+            and (
+                self.getenv(prefix + "_AUTH_TOKEN")
+                or (not self.getenv(default_key) and self.secret(prefix + "_AUTH_TOKEN"))
+            )
         ):
             default_key = prefix + "_AUTH_TOKEN"
             opts = {**opts, "bearer": True}
@@ -670,7 +712,9 @@ class Config:
             or default_base
         )
         override = bool(base_url and origin(url) != origin(profile_url))
-        if (base_url or opts.get("baseUrl")) and origin(url) != origin(default_base):
+        if origin(url) != origin(default_base) and (
+            base_url or opts.get("baseUrl") or not self.getenv(default_key)
+        ):
             default_key = ""
         key_name = (
             key_env
@@ -683,11 +727,9 @@ class Config:
             key_name and not re.fullmatch(r"[A-Za-z_]\w*", key_name)
         ):
             raise KisoError("apiKeyEnv must be an environment variable name or an empty string")
-        key = self.getenv(key_name, "") if key_name else ""
+        key = self.api_key(key_name)
         if kind in {"anthropic", "foundry"} and key_name == prefix + "_AUTH_TOKEN":
             opts = {"bearer": True, **opts}
-        if key_name and not key:
-            key = self.credentials().get(key_name, "")
         if key_name:
             self.secret_vars.add(key_name)
         helper = None
@@ -738,9 +780,10 @@ class Config:
                 or not re.fullmatch(r"[A-Za-z_]\w*", env)
             ):
                 raise KisoError("Invalid headerEnv mapping")
-            if self.getenv(env) is None:
+            value = self.secret(env)
+            if value is None:
                 raise KisoError(f"Missing header environment variable: {env}")
-            headers[header] = self.getenv(env)
+            headers[header] = value
             self.secret_vars.add(env)
         price = prices if prices is not None else opts.get("prices", data.get("prices"))
         if isinstance(price, dict):

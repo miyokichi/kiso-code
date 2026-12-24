@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field, fields
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from ..types import Provider
 
@@ -119,6 +119,7 @@ class ClaudeAgentOptions:
     local_models_only: bool = False
     extra_args: dict[str, str | None] = field(default_factory=dict)
     stderr: Callable | None = None
+    env_file: str | Path | Literal[False] | None = None
 
 
 @dataclass

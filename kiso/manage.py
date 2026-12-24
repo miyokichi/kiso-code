@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import platform
 import shutil
 import sys
@@ -39,6 +38,7 @@ def doctor(c, r):
         "local_models_only": c.local_models_only,
         "auth": {
             "variable": r.key_env,
+            "source": c.auth_source(r),
             "present": bool(r.key or r.aws_credentials),
             "helper": bool(r.key_helper),
             "awsSigV4": bool(r.aws_region),
@@ -277,6 +277,18 @@ def special(cmd, argv):
     p.add_argument("--permission-mode", default="dontAsk")
     p.add_argument("--text", action="store_true")
     p.add_argument("--check", action="store_true")
+    if cmd == "auth":
+        from .cli import add_env_file_options
+
+        add_env_file_options(p)
+        p.add_argument("--bare", action="store_true")
+        p.add_argument("--safe-mode", action="store_true")
+        p.add_argument("--restricted", action="store_true")
+        p.add_argument("--api-key-env")
+        p.add_argument("--base-url")
+        p.add_argument("--settings")
+        p.add_argument("--setting-sources", default="user,project,local")
+        p.add_argument("--local-models-only", action="store_true")
     if cmd == "mcp":
         p.add_argument("--client-id", help="Pre-registered OAuth client ID for mcp add")
         p.add_argument("--callback-port", type=int, help="Fixed loopback port for mcp add")
@@ -306,6 +318,20 @@ def special(cmd, argv):
     p.add_argument("action", nargs="?", default="status" if cmd == "auth" else "list")
     p.add_argument("values", nargs="*")
     ns = p.parse_intermixed_args(argv)
+    if cmd == "auth":
+        c = Config.load(
+            ns.cwd,
+            home=ns.home,
+            trust=ns.trust_project,
+            env_file=False if ns.no_env_file else ns.env_file,
+            bare=ns.bare,
+            safe=ns.safe_mode,
+            restricted=ns.restricted,
+            settings=ns.settings,
+            sources=ns.setting_sources,
+            local_models_only=ns.local_models_only,
+        )
+        return _auth(c, ns)
     c = Config.load(ns.cwd, home=ns.home, trust=ns.trust_project)
     action, values = ns.action, ns.values
     path = (
@@ -318,8 +344,6 @@ def special(cmd, argv):
     if cmd == "mcp" and ns.scope == "project":
         path = c.root / ".mcp.json"
     settings = load_json(path) if path.is_file() else {}
-    if cmd == "auth":
-        return _auth(c, ns)
     if cmd == "mcp":
         from .mcp import expand_env
         from .mcp_auth import OAuth, has_header
@@ -509,8 +533,7 @@ def special(cmd, argv):
 
 
 def _auth(c, ns):
-    route = c.route(backend=ns.backend)
-    credentials = c.credentials()
+    route = c.route(backend=ns.backend, base_url=ns.base_url, key_env=ns.api_key_env)
     key = route.key_env
     if ns.action == "status":
         _show(
@@ -518,15 +541,7 @@ def _auth(c, ns):
                 "backend": route.name,
                 "apiKeyEnv": key,
                 "configured": bool(route.key or route.key_helper or route.aws_credentials),
-                "source": route.key_helper.purpose
-                if route.key_helper
-                else "AWS environment"
-                if route.aws_credentials
-                else "environment"
-                if os.getenv(key)
-                else "local file"
-                if key in credentials
-                else "none",
+                "source": c.auth_source(route),
                 "required": route.auth_required(),
             }
         )

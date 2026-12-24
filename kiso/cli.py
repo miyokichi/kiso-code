@@ -62,6 +62,17 @@ COMMANDS = {
 }
 
 
+def add_env_file_options(p):
+    files = p.add_mutually_exclusive_group()
+    files.add_argument(
+        "--env-file",
+        type=Path,
+        metavar="PATH",
+        help="Read API credentials from PATH instead of the project's .env",
+    )
+    files.add_argument("--no-env-file", action="store_true", help="Ignore the project's .env file")
+
+
 def parser():
     p = argparse.ArgumentParser(
         prog="kiso",
@@ -98,7 +109,8 @@ def parser():
         action="store_true",
         help="Require numeric loopback addresses for built-in model API connections",
     )
-    add("--api-key-env", help="Name of environment variable containing the key")
+    add("--api-key-env", help="Credential name in the environment or .env")
+    add_env_file_options(backend)
     add("--fallback-model", action="append", default=[], metavar="BACKEND:MODEL")
     add("--plan-model", metavar="BACKEND:MODEL", help="Temporarily use this model in plan mode")
     add(
@@ -367,6 +379,7 @@ def configuration(ns):
         safe=ns.safe_mode,
         restricted=ns.restricted,
         local_models_only=ns.local_models_only,
+        env_file=False if ns.no_env_file else ns.env_file,
         sources=ns.setting_sources,
     )
     if ns.sandbox:
@@ -655,6 +668,7 @@ def _run(argv):
         if argv[i] in (
             "--home",
             "--cwd",
+            "--env-file",
             "--settings",
             "--setting-sources",
             "--environment",
@@ -664,6 +678,7 @@ def _run(argv):
         elif argv[i] in (
             "--trust-project",
             "--bare",
+            "--no-env-file",
             "--safe-mode",
             "--restricted",
             "--local-models-only",
@@ -671,6 +686,7 @@ def _run(argv):
             (
                 "--home=",
                 "--cwd=",
+                "--env-file=",
                 "--settings=",
                 "--environment=",
                 "--setting-sources=",

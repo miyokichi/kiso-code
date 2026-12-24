@@ -1,7 +1,7 @@
 """AWS Signature Version 4 for Bedrock Runtime InvokeModel requests.
 
 This adapter never looks up instance metadata or automatically launches an AWS
-client. Credentials come from environment variables or an explicit export helper.
+client. Credentials come from the environment, .env or an explicit export helper.
 """
 
 from __future__ import annotations
@@ -90,13 +90,17 @@ def prepare(config, options, label, base, default):
             config, command, (label, "bedrock", base), 3600000, purpose="awsCredentialExport"
         )
         return region, None, helper
-    access = config.getenv("AWS_ACCESS_KEY_ID", "")
-    secret = config.getenv("AWS_SECRET_ACCESS_KEY", "")
+    # A key pair and its session token must all come from the same source.
+    names = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN")
+    values = [config.getenv(name, "") for name in names]
+    if not any(values) and config.dotenv:
+        values = [config.dotenv.get(name, "") for name in names]
+    access, secret, token = values
     if not enabled and not (access or secret):
         return "", None, None
     if not access or not secret:
         raise KisoError("Set both AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY for Bedrock SigV4")
-    return region, Credentials(base, access, secret, config.getenv("AWS_SESSION_TOKEN", "")), None
+    return region, Credentials(base, access, secret, token), None
 
 
 def sign(route, url, headers, body, *, now=None):

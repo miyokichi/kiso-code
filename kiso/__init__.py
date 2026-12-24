@@ -1,6 +1,6 @@
 """Kiso, a provider-independent terminal coding agent."""
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 from .agent import Agent, query
 from .config import Config, Route

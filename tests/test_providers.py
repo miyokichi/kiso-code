@@ -278,6 +278,43 @@ class LocalHTTP(unittest.TestCase):
     def setUp(self):
         self.server.requests = []
 
+    def test_dotenv_headers_are_scoped_to_the_requested_provider(self):
+        from kiso.providers.discovery import list_models
+
+        self.server.response = [
+            (200, "application/json", b'{"data":[{"id":"one"}]}'),
+            (
+                200,
+                "application/json",
+                b'{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}',
+            ),
+            (401, "application/json", b'{"error":{"message":"bad local-test-secret"}}'),
+        ]
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True):
+            project = Path(tmp)
+            (project / ".env").write_text(
+                "OPENAI_API_KEY=do-not-forward\nLAB_KEY=local-test-secret\n"
+                "GEMINI_API_KEY=unrelated-secret\n"
+            )
+            c = Config.load(tmp, home=project / "state", local_models_only=True)
+            route = c.route("openai:one", base_url=self.base + "/v1", stream=False, retries=0)
+            self.assertEqual(list_models(route)["models"], [{"id": "one"}])
+            self.assertNotIn("Authorization", self.server.requests[0][1])
+            selected = c.route(
+                "openai:one", base_url=route.base, key_env="LAB_KEY", stream=False, retries=0
+            )
+            provider = create(selected)
+            self.assertEqual(provider.complete(req(), lambda _: None).text, "ok")
+            with self.assertRaises(ProviderError) as failure:
+                provider.complete(req(), lambda _: None)
+            self.assertIn("401", str(failure.exception))
+            self.assertNotIn("local-test-secret", str(failure.exception))
+            for url, headers, body in self.server.requests[1:]:
+                self.assertEqual(headers["Authorization"], "Bearer local-test-secret")
+                self.assertNotIn("local-test-secret", url + dumps(body))
+                self.assertNotIn("do-not-forward", str(headers) + dumps(body))
+                self.assertNotIn("unrelated-secret", str(headers) + dumps(body))
+
     def test_numeric_loopback_ignores_environment_proxy(self):
         from kiso.providers.discovery import list_models
 

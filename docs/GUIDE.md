@@ -2,7 +2,7 @@
 
 [最初に読む](../README.md) · [接続先](MODELS.md) · [Python と自動化](SDK.md) · [安全な運用](../SECURITY.md) · [互換性](COMPATIBILITY.md)
 
-例は POSIX シェルで wheel の `kiso` コマンドを使っています。単体版では `python3 /保存先/kiso.pyz` に置き換えられます。日本語入力には UTF-8 の端末を推奨します。コマンド名は英語です。`--help` は起動オプション、対話中の `/help` は読み込んだスキルや MCP プロンプトを含む一覧です。
+例は POSIX シェルで `kiso` コマンドを使っています。uv では `uv run kiso`、単体版では `python3 /保存先/kiso.pyz` に置き換えられます。[.env での認証方法](MODELS.md#env-からの認証)はどの起動方法でも共通です。日本語入力には UTF-8 の端末を推奨します。コマンド名は英語です。`--help` は起動オプション、対話中の `/help` は読み込んだスキルや MCP プロンプトを含む一覧です。
 
 ## 使い方を日本語で調べる
 

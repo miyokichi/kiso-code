@@ -5,7 +5,50 @@
 
 Anthropic の公式製品ではありません。Claude Code 本体、公式 SDK、アカウントへのログインは不要です。非公開の内部実装やクラウドサービスを含む完全な互換性はありません。[公開仕様との対応表](docs/COMPATIBILITY.md)で、実装範囲と相違点を確認できます。
 
-## 1 分で動作確認
+## uv で使う
+
+[uv](https://docs.astral.sh/uv/getting-started/installation/) を用意し、リポジトリのルートで実行します。ソース ZIP を展開した場合は `cd kiso-code` から始めます。
+
+```sh
+git clone https://github.com/miyokichi/kiso-code.git
+cd kiso-code
+uv sync --locked
+uv run kiso --version
+uv run kiso --bare --demo --no-session-persistence -p 'ファイルを一覧にして'
+```
+
+初回は uv が `.venv` を作成し、必要に応じて Python とビルド用の setuptools を取得します。仮想環境の手動有効化は不要です。上のデモは API キーなしで動きます。
+
+### API キーを .env に書く
+
+[.env.example](.env.example) を同じ場所に `.env` という名前でコピーします。すでに `.env` がある場合はそのファイルを編集してください。macOS・Linux で新しく作る場合は次のコマンドが使えます。
+
+```sh
+test -e .env || (umask 077 && cp .env.example .env)
+```
+
+エディタで `.env` を開き、使用する行の `=` の右側にだけ API キーを入れます。OpenAI の Chat Completions と Responses は同じキーを使用します。ローカルの Ollama には通常不要です。
+
+```dotenv
+OPENAI_API_KEY=
+ANTHROPIC_API_KEY=
+GEMINI_API_KEY=
+```
+
+OpenAI の例です。1 行目はキーを表示せず、通信せずに読み込み元を確認します。`"configured": true` と `"source": ".env"` が表示されたら、2 行目で対話を始められます。実際のモデルへの依頼には料金が発生する場合があります。
+
+```sh
+uv run kiso auth status --backend openai
+uv run kiso --backend openai
+```
+
+`--backend anthropic`、`--backend gemini` でも同じ手順です。対話中は `/model responses:gpt-5` のように切り替えられます。
+
+**キーは手元の `.env` にだけ保存し、Git に追加しないでください。** Kiso が直接読み取るので `source .env` や uv 側の `--env-file` は不要です。すでに設定された環境変数が優先されます。別のプロジェクトを開くときは、たとえば `uv run kiso --cwd ../my-app --env-file .env --backend openai` で起動元のファイルを指定できます。[ファイルの選択と優先順位](docs/MODELS.md#env-からの認証)
+
+以降の `kiso` は `uv run kiso` に置き換えてください。ほかのディレクトリから直接使いたい場合は `uv tool install .` でインストールできます。
+
+## 単体ファイル・wheel で使う
 
 `kiso.pyz` を保存したディレクトリで実行します。次のデモは、外部モデルを起動せずにファイル名を列挙します。
 
@@ -17,10 +60,10 @@ python3 kiso.pyz --bare --demo -p --no-session-persistence 'ファイルを一�
 
 `python3 kiso.pyz help モデル` で使い方を日本語で検索できます。`help Edit` はツールの必須引数、`help --plan-model` は起動オプションを表示します。ヘルプの検索には設定もモデルも不要です。[コマンド早見表](docs/COMMANDS.md)も同梱しています。
 
-ソース ZIP を展開した場合は `kiso-code/` に移動し、`python3 kiso.pyz` を `python3 -m kiso` に置き換えます。以降の例は `kiso` コマンドを使います。wheel をインストールすると利用できます。
+ソースから `python3 -m kiso` でも実行できます。ビルド済み wheel をインストールする場合は次の手順です。
 
 ```sh
-python3 -m pip install --no-index --no-deps ./kiso_code-0.1.0-py3-none-any.whl
+python3 -m pip install --no-index --no-deps ./kiso_code-0.1.1-py3-none-any.whl
 kiso doctor
 ```
 
@@ -64,7 +107,7 @@ kiso --backend openai --base-url http://127.0.0.1:1234/v1 \
   --api-key-env '' --model local-model --tools 'Read,Glob,Grep' -p '構成を説明して'
 ```
 
-外部サービスに送る内容を確認し、利用する API のキーだけを環境変数等で設定してください。次の例では、各リクエストで実際に課金が発生する場合があります。
+外部サービスに送る内容を確認し、利用する API のキーを `.env` または環境変数で設定してください。次の例では、各リクエストで実際に課金が発生する場合があります。
 
 ```sh
 kiso --model anthropic:claude-sonnet-4-6

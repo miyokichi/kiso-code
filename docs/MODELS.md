@@ -6,7 +6,7 @@ Kiso はモデルに指示、会話履歴、利用可能なツール定義を送
 
 ## 接続先の早見表
 
-ここでの既定値は Kiso 0.1.0 の選択です。各社での利用可否や最新モデル名は、アカウントとリージョンで確認してください。
+ここでの既定値は Kiso 0.1.1 の選択です。各社での利用可否や最新モデル名は、アカウントとリージョンで確認してください。
 
 | `--backend` | API と既定のモデル例 | 認証用の環境変数 | URL の扱い |
 | --- | --- | --- | --- |
@@ -21,9 +21,29 @@ Kiso はモデルに指示、会話履歴、利用可能なツール定義を送
 
 `claude`、`chat`、`openai-compatible`、`openai-responses`、`google` も別名として使えます。Bedrock は Bearer と AWS Signature Version 4 の InvokeModel 系に対応します。クラウド SDK、インスタンスメタデータ、ブラウザのログイン情報から認証情報を自動取得しません。Vertex や Foundry には取得したトークンを渡すか、下記の取得コマンドを明示してください。
 
-### 最初の実行
+## .env からの認証
 
-次の例は wheel の `kiso` を使います。単体版では `python3 /path/to/kiso.pyz`、ソースでは展開先で `python3 -m kiso` に置き換えてください。
+[.env.example](../.env.example) のうち、必要な変数だけを `.env` に設定します。`uv run kiso`、単体版、wheel、Python SDK が共通の読み込み処理を使います。`python-dotenv` は不要です。
+
+```sh
+uv run kiso auth status --backend anthropic
+uv run kiso --backend anthropic
+uv run kiso --backend responses --model gpt-5
+```
+
+- **読み込み場所**は対象プロジェクトのルートにある `.env` です。`--cwd` または現在のディレクトリから最も近い Git ルートを使います。Git 管理外では指定した作業ディレクトリに限定します。`kiso doctor` の `project` で場所を確認できます。
+- **別のファイル**を使うには `uv run kiso --env-file ~/.kiso/.env --backend gemini` とします。相対パスは起動元が基準です。指定したファイルが自動検出分を置き換えます。`uv run --env-file ...` は uv 自身が環境全体に変数を設定するため、Kiso だけにキーを渡すには `kiso` の後ろに指定してください。
+- **優先順位**は、同一のキーについて SDK の `env`、起動時の環境変数、`.env`、従来の `credentials.json` です。空の項目はキーとして使いません。環境変数を設定していると `.env` を書き換えてもそちらが優先されます。ファイルを編集したら Kiso を再起動します。
+- **モデルの選択**には `--backend` または `--model` を推奨します。未信頼のプロジェクトに置かれた `.env` だけで外部モデルへ自動的に切り替わることはありません。ファイル内のキーで自動選択したい場合は `uv run kiso --env-file .env` と明示します。信頼済みプロジェクトでも自動選択されます。
+- **読み込みの停止**には `--no-env-file` を使います。`--bare`、`--safe-mode`、`--setting-sources` で `local` を除いた場合も自動検出を止めます。`--env-file PATH` を明示したときはそのファイルを読みます。
+- **使用する値**は表のモデル認証情報、`--api-key-env`、プロファイルの `apiKeyEnv` と `headerEnv` で参照する値、設定済みの `CodeHost` 用トークン、`BRAVE_SEARCH_API_KEY` です。AWS の署名用キー一式は環境変数とファイルの間で混合しません。`KISO_BACKEND`、`*_BASE_URL`、モデル ID、リージョン、プロジェクト ID 等は従来どおり起動オプション、設定またはプロセス環境から指定します。
+- **書式**は UTF-8 の `名前=値` を 1 行ずつ記述します。空行、`#` のコメント、`export`、単一・二重引用符を扱います。同じ名前が複数ある場合は最後の代入が有効です。シェル実行、変数展開、複数行の値には対応しません。キーは印字可能な ASCII 文字で 16,384 文字まで、ファイルは 1 MiB までです。シンボリックリンクや複数のハードリンクがあるファイルは使いません。
+
+`kiso auth status --backend openai` は設定の有無と読み込み元を表示します。`source` が `.env`、`environment`、`local file` のどれになるかを確認してください。キー自体の有効性や残高は確認しません。`kiso auth login` と `logout` は従来どおり `credentials.json` 専用で、`.env` は編集しません。
+
+## 最初の実行
+
+次の例は `kiso` コマンドを使います。uv では `uv run kiso`、単体版では `python3 /path/to/kiso.pyz`、ソースでは展開先で `python3 -m kiso` に置き換えてください。
 
 ```sh
 kiso doctor
@@ -42,7 +62,7 @@ kiso --backend openai --base-url http://127.0.0.1:1234/v1 \
   --max-tokens 2048 --max-turns 6 -p 'テストを実行する方法を調べて'
 ```
 
-外部 API はキーが環境に設定済みのときだけ、対象プロジェクトから送るデータを確認して実行します。認証値をコマンドラインやソースに直接書かないでください。
+外部 API はキーが設定済みのときだけ、対象プロジェクトから送るデータを確認して実行します。認証値をコマンドラインやソースに直接書かないでください。
 
 ```sh
 kiso --model anthropic:sonnet
@@ -61,7 +81,7 @@ kiso --backend foundry --model claude-sonnet-4-6
 - 接続先の指定が省略されたときは、環境変数 `KISO_BACKEND`、設定 `backend` または `provider`、モデル名の既知の接頭辞、利用可能なキーの順で候補を決めます。キーの自動選択順は Anthropic、OpenAI、Gemini です。該当しない場合は Ollama を選びます。外部送信先を固定したい場合は自動選択に頼らず、接続先を指定してください。
 - モデルだけの既定値には `KISO_MODEL` や設定 `model` を使えます。`--backend` を指定したときは接続先ごとの既定値を使います。`ANTHROPIC_MODEL`、`OPENAI_MODEL`、`GEMINI_MODEL`、`OLLAMA_MODEL` 等にも対応しています。
 - `ANTHROPIC_BASE_URL`、`OPENAI_BASE_URL`、`GEMINI_BASE_URL`、`OLLAMA_BASE_URL` または `OLLAMA_HOST`、`ANTHROPIC_BEDROCK_BASE_URL`、`ANTHROPIC_VERTEX_BASE_URL`、`ANTHROPIC_FOUNDRY_BASE_URL` で API のベース URL を指定できます。通常は HTTPS、ローカルでは HTTP の `127.0.0.1`、`localhost`、`[::1]` を使います。URL にユーザー情報、クエリ、フラグメントは指定できません。
-- `--base-url` やプロファイルの `baseUrl` で接続先のホストを変えると、標準サービスのキーを自動的には引き継ぎません。専用の `--api-key-env MY_GATEWAY_KEY` か `apiKeyEnv` を指定します。同一プロセスで `OPENAI_BASE_URL` と `OPENAI_API_KEY` 等を併用する場合は、その組み合わせを明示的な設定と見なします。`--api-key-env ''` は標準の認証ヘッダーを無効にします。`headerEnv` の追加ヘッダーは別の設定です。
+- `--base-url` やプロファイルの `baseUrl` で接続先のホストを変えると、標準サービスのキーを自動的には引き継ぎません。専用の `--api-key-env MY_GATEWAY_KEY` か `apiKeyEnv` を指定します。環境変数の `OPENAI_BASE_URL` だけを別ホストに変更した場合も、`.env` や `credentials.json` の標準キーは渡しません。起動時の環境変数で `OPENAI_BASE_URL` と `OPENAI_API_KEY` 等を併用する場合は、その組み合わせを明示的な設定と見なします。`--api-key-env ''` は標準の認証ヘッダーを無効にします。`headerEnv` の追加ヘッダーは別の設定です。
 - Anthropic と Foundry は、標準の `*_AUTH_TOKEN` を使う場合に Bearer を選びます。独自の環境変数名で Bearer を使うときは `"bearer":true` を設定します。
 - `kiso auth status --backend openai` で状態を確認できます。`kiso auth login --backend openai` は端末からローカルの `credentials.json` に保存し、`kiso auth logout --backend openai` はそこから削除します。保存は平文で、POSIX ではモード 0600 です。環境変数が優先されます。`--bare` は保存済みキーを読み込みません。
 

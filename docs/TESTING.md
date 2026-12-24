@@ -2,6 +2,21 @@
 
 [概要](../README.md) · [モデル設定と実機試験](MODELS.md) · [公開資料](SOURCES.md) · [制限](COMPATIBILITY.md)
 
+## uv で検証する
+
+ソースのルートで次を実行します。外部のモデル用 API キーは不要です。
+
+```sh
+uv lock --check
+uv sync --locked
+uv run --locked kiso --version
+uv run --locked python -S -m unittest discover -v
+uv run --locked python -S scripts/build.py
+uv run --locked python -S scripts/check_release.py dist --uv
+```
+
+`--uv` は、ソース ZIP の展開先で `uv lock --check`、`uv sync --locked`、`uv run --locked kiso` をオフライン実行します。テスト用 `.env` を一時的に作り、ダミーのキーを表示せずに参照できること、再生成時の配布物に変化がないことを確認します。事前に同じ環境と uv キャッシュで `uv sync --locked` を実行してください。Python の標準配布形式が必要な場合は `uv build --no-sources` でソースアーカイブと wheel を生成できます。
+
 ## 標準ライブラリで再現する
 
 Python 3.11 以降の通常の CPython を想定しています。ソース ZIP の `kiso-code/` で実行します。`-S` は環境にインストールされたサードパーティーの Python パッケージの自動読み込みを止めます。
@@ -31,7 +46,7 @@ sha256sum -c SHA256SUMS.txt
 | --- | --- |
 | `kiso.pyz` | Python で直接実行できる単一ファイル。本体の Python コードと起動処理を格納 |
 | `kiso-code-source.zip` | 本体、テスト、例、検証用スクリプト、ドキュメント。展開先に `kiso-code/` を作成 |
-| `kiso_code-0.1.0-py3-none-any.whl` | ライブラリと `kiso` コマンドをインストールする場合 |
+| `kiso_code-0.1.1-py3-none-any.whl` | ライブラリと `kiso` コマンドをインストールする場合 |
 | `SHA256SUMS.txt` | 上記の各ファイルの SHA-256。信頼できる経路で取得した値と比較します |
 
 [scripts/check_release.py](../scripts/check_release.py) は**信頼した配布物のみ**で実行してください。ファイルのハッシュ、ZIP の整合性とパス、JSON、文書リンク、オフラインの Python 例を確認した後、一時領域で次の処理を行います。
@@ -42,6 +57,17 @@ sha256sum -c SHA256SUMS.txt
 4. `--tests` があれば ZIP 内のソースからユニット・統合試験も実行します。
 
 ## 検証記録
+
+### 0.1.1
+
+Linux x86-64、uv 0.13.9 で検証しました。CPython 3.11.18、3.12.14、3.13.5、3.14.10 の各仮想環境で `uv run --locked` による起動と全 351 件のテストに成功しました。スキップはありません。
+
+- `.env` の検出、別ファイルの指定、読み込み停止、SDK と環境変数との優先順位、独自モデル接続、API キーのマスキング、子プロセスや別プロジェクトとの分離を検証しました。
+- ループバックのテストサーバーで認証ヘッダーを検査し、独自 URL に既定のキーを送らないことと、指定したキーで送信した際に HTTP 401 の本文からダミーのキーが伏せられることを確認しました。商用の API にはアクセスしていません。
+- `uv run kiso` と `uv run kiso --bg` で模擬 API に接続し、テスト用のキーがリクエスト本文、セッションのデータベース、バックグラウンド処理の記録、デバッグログに残らないことを確認しました。
+- `uv tool install .` と `uv build --no-sources` を確認しました。実際の `.env` は配布対象から外し、ソースには `.env.example` と `uv.lock` を含めています。
+
+### 0.1.0
 
 Linux x86-64 で確認しました。以下は 0.1.0 の検証範囲です。使用したパッケージとモデルは検証専用で、配布物に含めていません。
 

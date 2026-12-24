@@ -365,6 +365,8 @@ def client(config, ns, command):
         or ns.backend
         or ns.base_url
         or ns.api_key_env is not None
+        or ns.env_file is not None
+        or ns.no_env_file
         or ns.tools is not None
         or ns.permission_mode
         or ns.demo

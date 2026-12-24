@@ -3,7 +3,8 @@
 Run this only on a trusted build, since the checks execute its packaged code.
 Python itself is sufficient for a zipapp and source release. A wheel check uses
 pip plus the same build tools used to make the wheel. --tests runs the bundled
-test suite in the extracted source directory.
+test suite in the extracted source directory. --uv additionally checks the
+locked uv environment offline (prime the build cache with uv sync first).
 """
 
 from __future__ import annotations
@@ -70,8 +71,9 @@ def checksums(directory):
                 )
                 verify(
                     not set(rel.parts).intersection(
-                        {".git", "__pycache__", ".env", "credentials.json"}
-                    ),
+                        {".git", "__pycache__", ".venv", ".env", "credentials.json"}
+                    )
+                    and not any(p.startswith(".env.") and p != ".env.example" for p in rel.parts),
                     item,
                 )
                 if name == "kiso-code-source.zip":
@@ -302,7 +304,34 @@ def wheel(path, base, version):
     print("Offline wheel install and console entry point OK", flush=True)
 
 
-def verify_release(directory, tests=False):
+def uv_smoke(src, base, version):
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k in {"PATH", "SYSTEMROOT", "LANG", "TMPDIR", "HOME", "USERPROFILE", "UV_CACHE_DIR"}
+    }
+    env["KISO_HOME"] = str(base / "uv-home")
+    env["UV_PYTHON"] = sys.executable
+    env["UV_PYTHON_DOWNLOADS"] = "never"
+
+    def uv(*args):
+        return run(["uv", "--offline", *args], cwd=src, env=env)
+
+    uv("lock", "--check")
+    uv("sync", "--locked")
+    verify(uv("run", "--locked", "kiso", "--version").strip() == f"kiso {version}", "uv version")
+    key = "fake-sentinel-for-uv-test"
+    path = src / ".env"
+    with path.open("x", encoding="utf-8") as f:
+        f.write(f'OPENAI_API_KEY="{key}"\n')
+    status = uv("run", "--locked", "kiso", "auth", "status", "--backend", "openai")
+    verify(key not in status, "uv auth output disclosed credential")
+    check = json.loads(status)
+    verify(check["configured"] and check["source"] == ".env", "uv .env detection failed")
+    print("Offline uv lock, sync, run and .env auth OK", flush=True)
+
+
+def verify_release(directory, tests=False, *, uv=False):
     directory = directory.resolve(strict=True)
     expected = checksums(directory)
     wheels = [directory / name for name in expected if name.endswith(".whl")]
@@ -315,11 +344,24 @@ def verify_release(directory, tests=False):
         version = tomllib.loads((src / "pyproject.toml").read_text(encoding="utf-8"))["project"][
             "version"
         ]
+        template = (src / ".env.example").read_text(encoding="utf-8")
+        verify((src / "uv.lock").is_file(), "Missing uv.lock")
+        verify(
+            "OPENAI_API_KEY=" in template
+            and all(
+                not line.partition("=")[2].strip()
+                for line in template.splitlines()
+                if line.strip() and not line.lstrip().startswith("#")
+            ),
+            "Expected a blank credential template",
+        )
         docs(src)
         run([sys.executable, "-S", "scripts/compat.py", "--check"], cwd=src)
         smoke(directory, src, base, version)
         for path in wheels:
             wheel(path, base, version)
+        if uv:
+            uv_smoke(src, base, version)
         out = base / "rebuild"
         run(
             [sys.executable, "scripts/build.py", "--out", out, *(["--wheel"] if wheels else [])],
@@ -341,5 +383,6 @@ if __name__ == "__main__":
         "directory", type=Path, nargs="?", default=Path(__file__).resolve().parents[1] / "dist"
     )
     parser.add_argument("--tests", action="store_true")
+    parser.add_argument("--uv", action="store_true", help="Also check uv sync/run offline")
     args = parser.parse_args()
-    verify_release(args.directory, args.tests)
+    verify_release(args.directory, args.tests, uv=args.uv)

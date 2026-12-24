@@ -430,7 +430,7 @@ class Runner:
                 )
             return page
         if name == "WebSearch":
-            return web.search(**args)
+            return web.search(**args, config=a.config)
         if name == "Skill":
             return a.invoke_skill(args["skill"], args.get("args", ""), manual=False)
         if name == "ListConnectors":

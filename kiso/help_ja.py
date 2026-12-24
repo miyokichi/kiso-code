@@ -288,7 +288,9 @@ backend  API 方式または名前付きプロファイルを選ぶ
 model  モデル ID、別名、プロファイル名、接続先:ID のいずれかを指定する
 literal_model  モデル名を接続先や別名として展開せず、指定したサーバーの ID として使う
 base_url  接続先 API のベース URL。OpenAI 互換では通常 /v1 まで指定する
-api_key_env  API キーを格納する環境変数の名前。空文字列で既定の認証を外す
+api_key_env  API キーを格納する環境変数または .env の項目名。空文字列で既定の認証を外す
+env_file  プロジェクト直下の .env の代わりに、指定したファイルから認証情報を読む
+no_env_file  プロジェクトの .env を読み込まない
 fallback_model  一時障害などで使う代替モデル。繰り返し指定でき、履歴も代替先に送られる
 plan_model  計画モード中だけ使うモデルまたはプロファイル
 plan_mode_instructions  計画モード中のモデルに渡す追加の指示

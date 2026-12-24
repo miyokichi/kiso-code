@@ -173,6 +173,7 @@ def detach(a, ns, prompt):
         args.append("--ide")
     for flag, val in (
         ("--bare", a.config.bare),
+        ("--no-env-file", ns.no_env_file),
         ("--safe-mode", a.config.safe),
         ("--restricted", a.config.restricted),
         ("--local-models-only", a.config.local_models_only),
@@ -194,6 +195,7 @@ def detach(a, ns, prompt):
         ("--plan-mode-instructions", a.options.plan_instructions or None),
         ("--agents", ns.agents),
         ("--settings", ns.settings),
+        ("--env-file", ns.env_file),
         ("--effort", a.options.effort or "auto"),
         ("--tools", ns.tools),
         ("--tool-format", r.options.get("toolFormat")),
@@ -458,6 +460,8 @@ def management(c, ns, cmd):
                 or ns.model
                 or ns.base_url
                 or ns.api_key_env is not None
+                or ns.env_file is not None
+                or ns.no_env_file
                 or ns.settings is not None
             ):
                 raise KisoError(

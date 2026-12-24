@@ -22,7 +22,16 @@ META = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["pro
 VERSION = META["version"]
 ENTRY = b"from kiso.cli import main\nraise SystemExit(main())\n"
 EPOCH = 1704067200
-FILES = {"README.md", "pyproject.toml", "CHANGELOG.md", "SECURITY.md", ".gitignore"}
+FILES = {
+    "README.md",
+    "pyproject.toml",
+    "uv.lock",
+    "MANIFEST.in",
+    "CHANGELOG.md",
+    "SECURITY.md",
+    ".gitignore",
+    ".env.example",
+}
 INCLUDE = {
     "kiso": {".py"},
     "tests": {".py"},
@@ -44,6 +53,8 @@ def collect():
                 and path.suffix in extensions
                 and not path.is_symlink()
                 and "__pycache__" not in path.parts
+                and not any(p == ".env" or p.startswith(".env.") for p in path.parts)
+                and path.name != "credentials.json"
                 and path.resolve().is_relative_to(ROOT / parent)
             ):
                 yield path

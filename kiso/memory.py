@@ -52,7 +52,7 @@ class Memory:
         return dirs
 
     def _allowed(self, path, *, personal=False):
-        if not path.is_file() or secret_file(path):
+        if not path.is_file() or secret_file(path) or path.resolve() == self.policy.credential_path:
             return False
         root = self.policy.root
         relative = path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)

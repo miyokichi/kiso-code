@@ -193,8 +193,9 @@ def fetch(address, prompt=""):
     )
 
 
-def search(query, allowed_domains=(), blocked_domains=()):
+def search(query, allowed_domains=(), blocked_domains=(), *, config=None):
     results = []
+    secret = config.secret if config else os.getenv
     if endpoint := os.getenv("KISO_SEARCH_URL"):
         # Explicitly configured SearXNG instances may be local to the operator.
         from .config import validate_endpoint
@@ -217,7 +218,7 @@ def search(query, allowed_domains=(), blocked_domains=()):
                     "snippet": item.get("content", ""),
                 }
             )
-    elif key := os.getenv("BRAVE_SEARCH_API_KEY"):
+    elif key := secret("BRAVE_SEARCH_API_KEY"):
         data, _ = download(
             "https://api.search.brave.com/res/v1/web/search?"
             + url.urlencode({"q": query, "count": 15}),
