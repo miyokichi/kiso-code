@@ -53,6 +53,27 @@ with Agent(
 
 [examples/offline_sdk.py](../examples/offline_sdk.py) は固定応答で実際に編集、接続先変更、ファイル復元を行うサンプルです。
 
+### 検証とモデルの指定
+
+同期 API の `Options` には次の項目を渡せます。設定例の `reader` と `coder` は登録済みのプロファイルを想定しています。
+
+```python
+from kiso import Options
+
+options = Options(
+    routing={"research": "reader", "implementation": "coder"},
+    history_policy="ask",
+    tuning="auto",
+    verify=True,
+    verify_command="python -m unittest discover",
+    fix_attempts=2,
+)
+```
+
+`Agent.query("/verify")` はユーザー操作として検査だけを実行し、`Agent.query("/verify --fix")` は失敗した場合に修正します。`verify_command` だけを指定しても通常の依頼の後で検査します。Shell の実行には通常の Bash 権限が必要です。`result.verification` は未指定時に `None`、検証時に `status`、`attempts` などを持つ辞書です。`result.is_error` と両方確認してください。終了コードは各試行の `exit_code` に入ります。
+
+`Options.routing` は空が既定です。外部の宛先が変わると `approve` に `ShareHistory` の確認が渡ります。確認に応答できない場合、既定ではその送信を拒否します。SDK に直接渡した独自のプロバイダーには自動振り分けや既定の API 固有の指示を適用しません。`kiso.agent_sdk` では `extra_args` に対応する CLI 名を指定できます。
+
 ## 自作のモデルとツール
 
 独自モデルには `complete(request, delta) -> Reply` を持つオブジェクトを渡せます。[実行できる完全な例](../examples/custom_provider.py) では、手元の模擬モデルが自作の `Double` ツールを呼び、結果の `42` を受け取ります。別の接続先に移ってから、同じ履歴を保持して戻ることもできます。
@@ -130,6 +151,7 @@ asyncio.run(run())
 
 - 単発の `async for message in query(prompt=..., options=...)`、連続した `ClaudeSDKClient.query` と `receive_response`、入力の非同期イテレーターに対応します。`receive_messages` はターンをまたいで受信します。
 - `SystemMessage`、`AssistantMessage`、`UserMessage`、`StreamEvent`、`ResultMessage`、`TextBlock`、`ToolUseBlock`、`ToolResultBlock` 等は [models.py](../kiso/agent_sdk/models.py) にあります。フィールドと型を移行前に確認してください。
+- `ClaudeAgentOptions(extra_args={"verify-command": "python -m unittest discover", "fix-attempts": 0})` のように検証を設定できます。`ResultMessage.verification` にはステータス、終了コード、試行履歴が入ります。検証を依頼していない場合は `None` です。検証用の Bash 権限は別に設定してください。ハーネス自身が報告する `AssistantMessage` とモデル呼び出しなしで完了した検証の `ResultMessage` には、`model` に `kiso:verification` が入ります。
 - `set_model(None)` で開始時の接続に戻ります。`set_permission_mode`、`interrupt`、`get_context_usage`、`get_server_info`、`get_mcp_status`、`stop_task`、`rewind_files` 等を提供します。`rewind_files` はユーザーメッセージの UUID を受け取ります。
 - `await client.query("依頼")` はその依頼を順番待ちに入れます。結果を受け取る前に `await client.set_model("別のモデル")` を続けて呼んでも、先の依頼は先に選んでいたモデルで実行します。非同期イテレーターが入力を待つ間にもモデルを変更できます。承認やツールのコールバックの中では変更せず、処理の区切りで行います。
 - `toggle_mcp_server("名前", False)` と `reconnect_mcp_server("名前")` は外部 MCP とインプロセスの両方に使えます。`--safe-mode`、`restricted=True` ではインプロセス MCP も無効です。

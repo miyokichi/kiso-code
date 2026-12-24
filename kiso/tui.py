@@ -21,6 +21,7 @@ from .util import Cancelled, KisoError, clip, dumps, redact, terminal
 
 KEY_HELP = """全画面のキー操作
 Enter 送信・待ち行列へ追加    Alt+Enter / Ctrl+J 改行    Tab 補完
+F2 / Alt+K コマンドとスキル    F3 / Alt+G 差分    F4 / Alt+T テストで検証
 Alt+P モデル選択    Shift+Tab モード    Ctrl+X = / - 推論量を変更
 Ctrl+O 記録を検索    Ctrl+T タスク    /resume 会話を選択    /diff 差分    Esc 2 回 復元
 Ctrl+S 下書きを退避・復元    Ctrl+G 外部エディタ    Ctrl+_ 入力を元に戻す
@@ -58,6 +59,7 @@ class Question:
     yes_no: bool = True
     reply: queue.Queue = field(default_factory=lambda: queue.Queue(maxsize=1))
     editor: Editor = field(default_factory=Editor)
+    session_scope: bool = False
 
 
 class Screen:
@@ -92,6 +94,71 @@ class Screen:
         self.picker = None
         self.detail = None
         self.detail_scroll = 0
+        self.tools = {}
+        self.check = ""
+        self.activity = ""
+        self.last_activity = 0
+
+    def progress(self, event):
+        # Keep tool arguments, test output and patch contents out of the status line.
+        self.events.put(
+            (
+                "progress",
+                event.get("tool_use_id"),
+                event.get("tool_name"),
+                event.get("status"),
+                event.get("attempt"),
+            )
+        )
+
+    def metrics(self, width):
+        a = self.agent
+        route = a.engine.temporary or a.engine.route
+        used = a.engine.last_prompt
+        pct = min(100, round(100 * used / max(1, route.window)))
+        chunks = [a.policy.mode, f"文脈 {pct}%"]
+        if width >= 64:
+            chunks[1] += f"  {used:,}/{route.window:,}"
+        if self.check:
+            label = {
+                "passed": "成功",
+                "failed": "失敗",
+                "denied": "未許可",
+                "inconclusive": "要確認",
+                "running": "実行中",
+                "not_run": "未実行",
+                "interrupted": "中断",
+                "stale": "再実行を推奨",
+            }.get(self.check, self.check)
+            chunks.append("検証 " + label)
+        total = a.engine.meter.total
+        budget = a.options.max_budget
+        if total is None:
+            chunks.append("単価未設定")
+        elif total or budget is not None:
+            chunks.append(f"${total:.4f}" + (f"/${budget:g}" if budget is not None else ""))
+        if self.activity:
+            chunks.insert(0, self.activity)
+        if self.stash:
+            chunks.insert(0, "Ctrl+S 下書き")
+        return "  ·  ".join(chunks)
+
+    def update_activity(self):
+        from .commands import work_items
+
+        a = self.agent
+        active = [j["name"] for j in work_items(a) if j["status"] in ("active", "running")]
+        tasks = a.tasks.all()
+        summary = []
+        if active:
+            summary.append(f"実行中 {len(active)}  " + fit(one_line(active[0]), 18))
+        if tasks:
+            done = sum(t["status"] == "completed" for t in tasks)
+            summary.append(f"タスク {done}/{len(tasks)}")
+        value = "  ·  ".join(summary)
+        if value != self.activity:
+            self.activity = value
+            self.dirty = True
 
     def append(self, style, text):
         if not text:
@@ -106,18 +173,45 @@ class Screen:
         self.partial = clip(chunks[-1], 12000)
         self.dirty = True
 
+    def load_check(self):
+        a = self.agent
+        report = a.store.info(a.sid)["meta"].get("verification") or {}
+        self.check = "stale" if report.get("stale") else report.get("status", "")
+
     def load_history(self):
         a = self.agent
         self.lines.clear()
         self.partial = ""
         self.scroll = 0
-        self.append(1, f"Kiso Code   {__version__}   ·   /keybindings   ·   /tui classic\n")
-        for row in reversed(a.store.recent(a.sid)):
+        from .setup import first_run
+
+        history = a.store.recent(a.sid)
+        self.load_check()
+        self.append(1, f"Kiso Code   {__version__}   ·   {a.policy.cwd.name}   ·   {a.sid[:8]}\n")
+        if not history and not a.options.disable_slash:
+            self.append(0, "\n何から始めますか？\n")
+            self.append(
+                4,
+                "  F2  コマンドとスキルを検索    @ + Tab  ファイルを参照\n"
+                "  F3  この会話と Git の差分    F4  テストで検証\n"
+                "  /pin  残しておく方針を固定    /resume  前の会話を続ける\n",
+            )
+            if hint := first_run(a.config, a.engine.route):
+                self.append(3, hint + "\n")
+        for row in reversed(history):
             item = row["data"]
+            if row["kind"] == "verification_failure":
+                continue
+            if row["kind"] == "verification_result":
+                self.append(4, clip(item["text"], 8000) + "\n")
+                continue
             if item["role"] in ("user", "assistant") and item["text"]:
                 user = item["role"] == "user"
                 self.append(
-                    1 if user else 0, ("❯ " if user else "") + clip(item["text"], 8000) + "\n"
+                    1 if user else 0,
+                    ("❯ " if user else "")
+                    + clip(item.get("display_text", item["text"]), 8000)
+                    + "\n",
                 )
 
     def wait(self, question):
@@ -138,8 +232,13 @@ class Screen:
 
     def approve(self, name, args, context):
         detail = context.get("diff") or dumps(redact(args), True)
+        share = name == "ShareHistory"
         return self.wait(
-            Question("許可しますか  " + name, context.get("reason", "") + "\n" + clip(detail, 8000))
+            Question(
+                "履歴の送信を許可しますか" if share else "許可しますか  " + name,
+                context.get("reason", "") + "\n" + clip(detail, 8000),
+                session_scope=share,
+            )
         )
 
     def ask(self, questions):
@@ -215,6 +314,15 @@ class Screen:
                 break
             if event[0] == "text":
                 self.append(*event[1:])
+            elif event[0] == "progress":
+                cid, name, status, attempt = event[1:]
+                if attempt:
+                    self.check = status
+                elif status == "started":
+                    self.tools[cid] = name
+                else:
+                    self.tools.pop(cid, None)
+                self.dirty = True
             elif event[0] == "loaded":
                 source, result = event[1:]
                 source.loading = False
@@ -234,6 +342,9 @@ class Screen:
             elif event[0] == "done":
                 self.thread.join()
                 self.thread = None
+                self.tools.clear()
+                self.last_activity = 0
+                self.load_check()
                 if self.started_sid != self.agent.sid:
                     self.load_history()
                     self.editor = Editor()
@@ -243,6 +354,10 @@ class Screen:
                     self.append(2, event[1] + "\n")
                 self.questions.clear()
                 self.dirty = True
+        now = time.monotonic()
+        if now - self.last_activity >= 1:
+            self.last_activity = now
+            self.update_activity()
         if self.thread or self.picker or self.detail is not None:
             return
         if (
@@ -289,11 +404,16 @@ class Screen:
         self.dirty = True
 
     def open_picker(self, mode):
+        if self.agent.options.disable_slash and mode in ("palette", "checks", "compare"):
+            self.completion = "コマンドは無効です。"
+            return
         if self.thread and mode in ("models", "sessions"):
             self.completion = "処理が完了してから開いてください。"
             return
         try:
             self.picker = getattr(Picker, mode)(self.agent)
+            if mode == "palette" and re.fullmatch(r"/\S*", self.editor.text):
+                self.picker.filter(self.editor.text[1:])
         except (KisoError, OSError, ValueError) as exc:
             self.append(2, str(exc) + "\n")
         self.dirty = True
@@ -301,7 +421,8 @@ class Screen:
     def pick(self, key):
         menu = self.picker
         if key in ("ESC", "\x03", "\x04") or (
-            key in ("MODELS", "\x0f", "\x14") and self.detail is None
+            key in ("MODELS", "\x0f", "\x14", "PALETTE", "CHECKS", "DIFF", "F2", "F3", "F4")
+            and self.detail is None
         ):
             if self.detail is not None:
                 self.detail = None
@@ -359,7 +480,21 @@ class Screen:
                 self.start(menu)
         elif enter and menu.current:
             item = menu.current
-            if item.kind == "view":
+            if item.kind == "draft":
+                draft = self.editor.text
+                if self.editor.media or (
+                    draft.strip()
+                    and (draft.lstrip().startswith(("/", "!")) or menu.mode == "checks")
+                    and not re.fullmatch(r"/\S*", draft)
+                ):
+                    menu.note = "Esc で戻り、Ctrl+S で下書きを退避してから選んでください。"
+                    return
+                self.picker = None
+                end = len(draft) if draft.startswith("/") else 0
+                self.editor.replace(0, end, item.key + " ")
+                self.editor.cursor = len(self.editor.text)
+                self.completion = "Enter で送信  ·  Ctrl+_ で元に戻す"
+            elif item.kind == "view":
                 self.detail = item.detail + "\n\n" + (item.key or item.label)
                 self.detail_scroll = 0
             elif item.kind == "checkpoint":
@@ -376,6 +511,9 @@ class Screen:
 
     def complete(self):
         editor = self.editor
+        if editor.text == "/" and not self.agent.options.disable_slash:
+            self.open_picker("palette")
+            return
         before = editor.text[: editor.cursor]
         quoted = re.search(r'(?<!\S)@"[^"\n]*\Z', before)
         part = quoted[0] if quoted else re.split(r"\s", before)[-1]
@@ -480,8 +618,19 @@ class Screen:
             self.partial = ""
             self.lines.clear()
             self.scroll = 0
-        elif key == "DIFF" and not question and not self.thread:
-            self.open_picker("compare")
+        elif key in ("DIFF", "F3", "PALETTE", "F2", "CHECKS", "F4") and not question:
+            mode = {
+                "DIFF": "compare",
+                "F3": "compare",
+                "PALETTE": "palette",
+                "F2": "palette",
+                "CHECKS": "checks",
+                "F4": "checks",
+            }[key]
+            if self.thread and mode != "palette":
+                self.completion = "処理が完了してから開いてください。"
+            else:
+                self.open_picker(mode)
         elif key == "\x07" and not question:
             self.external_edit()
         elif key == "\x13" and not question:
@@ -570,7 +719,8 @@ class Screen:
                 if question.yes_no:
                     yes = text.casefold() in {"y", "yes", "はい"}
                     question.reply.put(yes)
-                    self.append(1 if yes else 2, "今回のみ許可\n" if yes else "拒否\n")
+                    consent = "この会話で許可\n" if question.session_scope else "今回のみ許可\n"
+                    self.append(1 if yes else 2, consent if yes else "拒否\n")
                 else:
                     question.reply.put(text)
                 self.questions.popleft()
@@ -684,7 +834,12 @@ class Screen:
         badge = "承認待ち" if q and q.yes_no else "回答待ち" if q else "待機中"
         if self.thread and not q:
             frame = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[int(now * 9) % 10]
-            badge = f"{frame} 実行中  {now - self.started:.1f}s"
+            label = "検証中" if self.check == "running" else "実行中"
+            if self.tools:
+                label = fit(one_line(next(iter(self.tools.values()))), 18)
+                if len(self.tools) > 1:
+                    label += f" +{len(self.tools) - 1}"
+            badge = f"{frame} {label}  {now - self.started:.1f}s"
         if self.pending:
             badge += f"   +{len(self.pending)} 件"
         if self.scroll:
@@ -693,7 +848,12 @@ class Screen:
         draw(0, 7, badge, 3 if q else 1, c.A_BOLD)
         used = sum(cells(x) for x in badge) + 10
         if width - used >= 22:
-            draw(0, used, "│  " + (self.status or a.engine.route.name), 4)
+            model = (
+                a.engine.temporary.name
+                if a.engine.temporary
+                else (self.status or a.engine.route.name)
+            )
+            draw(0, used, "│  " + ("Auto · " if a.options.routing else "") + model, 4)
         draw(1, 1, "─" * (width - 3), 4)
         for i, (kind, row) in enumerate(self.history(width - 4, available)):
             if row.startswith("+") and not row.startswith("+++"):
@@ -703,13 +863,7 @@ class Screen:
             draw(i + 2, 2, row, kind, c.A_BOLD if kind == 1 else 0)
         info = (q.title + ("  [y/N]" if q.yes_no else "")) if q else self.completion
         if not info:
-            info = f" {a.policy.mode}   {a.engine.last_prompt:,} tokens"
-            meter = a.engine.meter
-            if meter.total:
-                info += f"   USD {meter.total:.4f}"
-            info += "   " + a.sid[:8] + " "
-            if self.stash:
-                info += "   Ctrl+S 下書き"
+            info = self.metrics(width)
         if editor.media:
             info = f"画像 {len(editor.media)} 枚  ·  " + (
                 info if self.completion else "Ctrl+X Backspace で外す  ·  " + info
@@ -718,14 +872,18 @@ class Screen:
         draw(divider + 1, 1, "? " if q else "❯ ", 3 if q else 1, c.A_BOLD)
         if not editor.text:
             hint = (
-                "y で今回のみ許可、Enter で拒否"
+                (
+                    "y でこの会話中は許可、Enter で拒否"
+                    if q.session_scope
+                    else "y で今回のみ許可、Enter で拒否"
+                )
                 if q and q.yes_no
                 else "回答を入力"
                 if q
                 else (
                     "次の依頼を入力できます"
                     if self.thread
-                    else "依頼を入力  ·  /help でコマンド一覧"
+                    else "依頼を入力  ·  @ ファイル  ·  / コマンド"
                 )
             )
             draw(divider + 1, 4, hint, 4, c.A_DIM)
@@ -734,7 +892,11 @@ class Screen:
         helptext = (
             "Enter 決定   Esc 中断   PgUp/PgDn 詳細"
             if q
-            else "Enter 送信   Alt+P モデル   ⇧Tab モード   Ctrl+O 記録   ? 操作   Ctrl+C 中断   Ctrl+D 終了"
+            else "Esc 中断   Enter 予約   Ctrl+T タスク   Ctrl+O 記録   ? 操作"
+            if self.thread
+            else "F2 検索   F3 差分   F4 検証   ? 操作   Alt+P モデル   ⇧Tab 権限   Ctrl+T タスク   Ctrl+D 終了"
+            if width >= 38
+            else "F2 検索  ? 操作"
         )
         draw(height - 1, 1, helptext, 4, c.A_DIM)
         with contextlib.suppress(c.error):
@@ -854,7 +1016,13 @@ class Screen:
             c.KEY_ENTER: "ENTER",
             c.KEY_BTAB: "BACKTAB",
         }
-        for symbol, action in (("KEY_SR", "EFFORT_UP"), ("KEY_SF", "EFFORT_DOWN")):
+        for symbol, action in (
+            ("KEY_SR", "EFFORT_UP"),
+            ("KEY_SF", "EFFORT_DOWN"),
+            ("KEY_F2", "F2"),
+            ("KEY_F3", "F3"),
+            ("KEY_F4", "F4"),
+        ):
             if hasattr(c, symbol):
                 self.bindings[getattr(c, symbol)] = action
         if hasattr(c, "set_escdelay"):
@@ -903,7 +1071,8 @@ class Screen:
         self.curses = c
         s, a = self.session, self.agent
         p = s.p
-        old = (p.stream, p.stderr, a.approve, a.ask, s.dialog)
+        old = (p.stream, p.stderr, a.approve, a.ask, s.dialog, p.progress)
+        p.progress = self.progress
         p.stream, p.stderr = Writer(self.events, 0), Writer(self.events, 2)
         s.dialog = self.confirm
         if a.approve == p.approve:
@@ -915,7 +1084,7 @@ class Screen:
         except c.error as exc:
             raise KisoError(f"Fullscreen unavailable: {exc}") from exc
         finally:
-            p.stream, p.stderr, a.approve, a.ask, s.dialog = old
+            p.stream, p.stderr, a.approve, a.ask, s.dialog, p.progress = old
 
 
 def fullscreen(session, initial):

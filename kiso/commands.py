@@ -11,6 +11,7 @@ from dataclasses import asdict
 
 from . import __version__, git
 from .config import BACKENDS, MODES
+from .continuity import notes
 from .diagnostics import labels, permission_report, pr_reference, skill_doctor
 from .engine import Meter
 from .jobs import child_env, run_process
@@ -26,7 +27,7 @@ from .util import KisoError, atomic_write, clip, dumps, load_json, redact, split
 
 GROUPS = {
     "Conversation": "help clear resume sessions rename branch fork export copy rewind undo compact recap context "
-    "btw goal loop timers background restart exit",
+    "btw goal loop timers background restart exit pin pins unpin",
     "Model": "model backend models effort autocompact output-style usage status advisor fast",
     "Project": "init add-dir cd memory diff review verify simplify run commit plan mode permissions sandbox",
     "Extensions": "agents subtask list-agents send workflows workflow skills reload-skills plugin reload-plugins "
@@ -63,13 +64,77 @@ COMMANDS = sorted(
 PRESETS = {
     "init": "Inspect this project, build/test commands, conventions and architecture. Create or improve a concise "
     "CLAUDE.md. Preserve existing user guidance, avoid guesses, and use the file tools.",
-    "verify": "Verify the requested changes with appropriate tests and direct inspection. Report evidence and gaps.",
+    "verify": "Run a project check. Use /verify --fix for bounded repair attempts.",
     "run": "Determine how this project runs. Build and launch it safely, check it works, and give local instructions.",
     "simplify": "Review recent edits for duplication, clarity and correctness. Simplify without changing behavior and test.",
     "commit": "Check git status and diffs. Stage only intended files and create a focused local commit. Never push.",
     "batch": "Plan independent changes. Use isolated subagents or worktrees where appropriate. Verify and summarize.",
     "security-review": "Review local changes defensively. Identify unsafe handling of inputs and secrets, recommend fixes.",
 }
+
+
+def command_catalog(agent, allowed=None):
+    """Use the same searchable descriptions for the terminal and browser."""
+    from .help_ja import SLASH
+
+    if agent.options.disable_slash:
+        return {}
+    if allowed is None:
+        allowed = set(" ".join(GROUPS.values()).split())
+    descriptions = {
+        line.split()[0]: line.partition("  ")[2] for line in SLASH.splitlines() if line.strip()
+    }
+    result = {n: descriptions.get(n, "") for n in sorted(allowed)}
+    for key, doc in agent.extensions.available(manual=True).items():
+        result.setdefault(key, clip(doc.description, 128))
+    return result
+
+
+def work_items(agent):
+    """Keep job logs and raw shell commands out of status displays."""
+    members = agent.team.list()["members"]
+    result = [{"name": m["name"], "status": m["status"]} for m in members if m["type"] != "lead"]
+    for job in agent.jobs.list(agent.sid):
+        if job["type"] != "agent":
+            result.append({"name": job["type"] + " " + job["task_id"], "status": job["status"]})
+    return result
+
+
+def file_candidates(agent, text):
+    if not text.startswith("@"):
+        return []
+    # Treat input literally, including '*', '[' and '?'. Never glob recursively
+    # or enumerate an unauthorized directory just to filter its children.
+    quoted = text.startswith('@"')
+    raw = text[2:] if quoted else text[1:]
+    if '"' in raw or (raw and not raw.isprintable()):
+        return []
+    policy = agent.policy
+    parent, leaf = os.path.split(raw)
+    prefix = raw[: len(raw) - len(leaf)]
+    names = []
+    try:
+        if not policy.readable(parent or "."):
+            return []
+        with os.scandir(policy.resolve(parent or ".")) as entries:
+            for i, entry in enumerate(entries):
+                if i >= 20000 or len(names) >= 200:
+                    break
+                name = entry.name
+                if not name.startswith(leaf) or '"' in name or not name.isprintable():
+                    continue
+                path = prefix + name
+                if not policy.readable(path):
+                    continue
+                directory = entry.is_dir()
+                if directory:
+                    path += "/"
+                if quoted or any(c.isspace() for c in path):
+                    path = '"' + path + ("" if directory else '"')
+                names.append("@" + path)
+    except (KisoError, OSError, ValueError):
+        return []
+    return sorted(names)
 
 
 def status(a):
@@ -86,6 +151,8 @@ def status(a):
         "execution_model": a.engine.primary.name,
         "endpoint": r.base,
         "local_models_only": a.config.local_models_only,
+        "history_policy": a.options.history_policy,
+        "routing": a.options.routing,
         "effort": a.active_effort or "auto",
         "permission_mode": a.policy.mode,
         "trusted": a.config.trusted,
@@ -93,6 +160,8 @@ def status(a):
         "persistence": a.store.persist,
         "mcp": a.mcp.status(),
         "goal": a.goal,
+        "pins": len(meta.get("pins", [])),
+        "last_verification": meta.get("verification"),
         "warnings": a.memory.warnings,
         "pr": meta.get("pr"),
         "tags": meta.get("tags", {}),
@@ -141,7 +210,8 @@ def info_command(a, name):
         "status": lambda: status(a),
         "usage": lambda: usage(a),
         "changelog": lambda: (
-            f"Kiso {__version__} · First release. Model routing, tools, sessions, MCP, SDK and local control panel."
+            f"Kiso {__version__} · /verify --fix で修正と再検証、/pin で方針を固定。"
+            "全画面の F2 でスキルを検索できます。kiso setup と kiso bench も追加しました。"
         ),
         "skill-doctor": lambda: skill_doctor(a),
         "fewer-permission-prompts": lambda: permission_report(a),
@@ -280,7 +350,10 @@ def review_prompt(a, raw):
 def run_recipe(a, name, raw):
     if name == "review":
         return a.query(
-            review_prompt(a, raw), read_only="--fix" not in shlex.split(raw), manual=False
+            review_prompt(a, raw),
+            read_only="--fix" not in shlex.split(raw),
+            manual=False,
+            task_kind="review",
         )
     if name == "ultrareview":
         args = raw if raw.startswith("--") else "--base " + raw if raw else ""
@@ -297,6 +370,7 @@ def run_recipe(a, name, raw):
             "Synthesize these independent reviews. Verify findings against files, remove "
             "duplicates and false positives, and give prioritized file:line findings. "
             "Do not edit the project.\n" + review,
+            task_kind="review",
             workflow={"steps": steps},
             read_only=True,
             manual=False,
@@ -316,10 +390,13 @@ def run_recipe(a, name, raw):
             "Cross-check the three reports on the following question. Cite only verifiable "
             "sources with full URLs. Separate evidence, inference and remaining uncertainty. "
             "If web access failed, clearly disclose that limitation.\n" + raw,
+            task_kind="research",
             workflow={"steps": steps},
             read_only=True,
             manual=False,
         )
+    if name == "verify":
+        return a.query(("/verify " + raw).rstrip())
     return a.query(PRESETS[name] + "\n" + raw, read_only=name == "security-review")
 
 
@@ -335,10 +412,12 @@ def print_command(a, printer, prompt):
         a.change_mode("plan")
         return int(a.query(raw).is_error)
     fn = info_command(a, name)
-    if name in ("help", "import", "models", "diff", "pr-comments") or (
+    if name in ("help", "import", "models", "diff", "pr-comments", "pin", "pins", "unpin") or (
         not raw and (fn or name in {"model", "backend"})
     ):
-        if name == "help" and raw.strip():
+        if name in {"pin", "pins", "unpin"}:
+            obj = notes(a, name, raw)
+        elif name == "help" and raw.strip():
             obj = render_help(raw)
         elif name == "import":
             from .importer import slash
@@ -407,40 +486,7 @@ class Terminal:
                 for k in [*COMMANDS, *self.a.extensions.available(manual=True), *self.a.mcp.prompts]
             }
             return sorted(n for n in names if n.startswith(text) and n.isprintable())
-        if not text.startswith("@"):
-            return []
-        # Treat input literally, including '*', '[' and '?'. Never glob recursively
-        # or enumerate an unauthorized directory just to filter its children.
-        quoted = text.startswith('@"')
-        raw = text[2:] if quoted else text[1:]
-        if '"' in raw or (raw and not raw.isprintable()):
-            return []
-        policy = self.a.policy
-        parent, leaf = os.path.split(raw)
-        prefix = raw[: len(raw) - len(leaf)]
-        names = []
-        try:
-            if not policy.readable(parent or "."):
-                return []
-            with os.scandir(policy.resolve(parent or ".")) as entries:
-                for i, entry in enumerate(entries):
-                    if i >= 20000 or len(names) >= 200:
-                        break
-                    name = entry.name
-                    if not name.startswith(leaf) or '"' in name or not name.isprintable():
-                        continue
-                    path = prefix + name
-                    if not policy.readable(path):
-                        continue
-                    directory = entry.is_dir()
-                    if directory:
-                        path += "/"
-                    if quoted or any(c.isspace() for c in path):
-                        path = '"' + path + ("" if directory else '"')
-                    names.append("@" + path)
-        except (KisoError, OSError, ValueError):
-            return []
-        return sorted(names)
+        return file_candidates(self.a, text)
 
     def _swap_session(self, sid, source):
         a = self.a
@@ -472,6 +518,7 @@ class Terminal:
         a.jobs.close(owner=a.sid)
         a.apply_worktree(worktree)
         a.sid = sid
+        a.engine.sharing.reset(a.engine.primary)
         a.tasks.sid = sid
         a.hooks.sid = a.shell.sid = sid
         a.hooks.shell_env.clear()
@@ -713,6 +760,8 @@ class Terminal:
             return result
         if name == "compact":
             return a.engine.compact(raw)
+        if name in {"pin", "pins", "unpin"}:
+            return notes(a, name, raw)
         if name in ("btw", "recap"):
             prompt = (
                 raw if name == "btw" else "Give a one-sentence recap of progress and what remains."
@@ -1044,6 +1093,14 @@ class Terminal:
         self._setup()
         a.start()
         self.p.say(f"Kiso {__version__}  ·  {a.sid[:8]}  ·  /help")
+        if not a.options.disable_slash:
+            self.p.say(
+                "Tab 補完   /model 接続先   /diff session 変更   /verify 検証   /tui fullscreen 全画面"
+            )
+        from .setup import first_run
+
+        if hint := first_run(a.config, a.engine.route):
+            self.p.say(hint)
         if not a.config.trusted and (a.config.root / ".mcp.json").is_file():
             self.p.say("Project MCP is off. Review .mcp.json before using --trust-project.")
         pending = initial
@@ -1060,7 +1117,10 @@ class Terminal:
                     break
                 answer = self.execute(text)
                 if answer is not None:
-                    self.p.say(answer)
+                    if text.split(maxsplit=1)[:1] == ["/diff"]:
+                        self.p.diff(answer)
+                    else:
+                        self.p.say(answer)
                 if self.detached or self.renderer != "classic" or getattr(self.ns, "restart", None):
                     break
             except EOFError:

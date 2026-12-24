@@ -37,6 +37,7 @@ class Message:
     media: list[Media] = field(default_factory=list)
     native: dict = field(default_factory=dict)  # provider-specific signatures for replay
     id: str = field(default_factory=uid)
+    display_text: str | None = None  # Draft before skill and attachment expansion.
 
     @classmethod
     def decode(cls, item: dict):
@@ -49,7 +50,10 @@ class Message:
         )
 
     def encode(self):
-        return asdict(self)
+        data = asdict(self)
+        if self.display_text is None:
+            data.pop("display_text")
+        return data
 
     def public(self) -> dict:
         blocks = []
@@ -166,6 +170,7 @@ class Result:
     stop_reason: str = ""
     modelUsage: dict = field(default_factory=dict)
     tool_successes: dict[str, int] = field(default_factory=dict)
+    verification: dict | None = None
 
     def public(self):
         return {"type": "result", **asdict(self)}

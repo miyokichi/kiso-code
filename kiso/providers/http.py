@@ -10,6 +10,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Iterator
 
+from .. import __version__
 from ..config import Route, loopback_url
 from ..types import Call, Reply
 from ..util import Cancelled, KisoError, clip, dumps, redact, terminal
@@ -218,7 +219,10 @@ class HTTPProvider:
                 getattr(delta, "cancelled", None),
             )
         if r.auth_required():
-            raise ProviderError(f"Set {r.key_env} for {r.name} or choose another backend")
+            raise ProviderError(
+                f"Set {r.key_env} for {r.name} or choose another backend. "
+                f".env に {r.key_env} を設定し、kiso setup で読み込み元を確認してください。"
+            )
         endpoint, headers, payload = self.payload(request)
         if request.response_schema is not None:
             details = {"name": "kiso_step", "schema": request.response_schema, "strict": False}
@@ -241,7 +245,7 @@ class HTTPProvider:
             target["temperature"] = r.options["temperature"]
         headers.update(r.headers)
         headers["Content-Type"] = "application/json"
-        headers["User-Agent"] = "Kiso-Code/0.1"
+        headers["User-Agent"] = f"Kiso-Code/{__version__}"
         data = dumps(payload).encode()
         streamed = False
         cancelled = getattr(delta, "cancelled", None)
@@ -296,7 +300,12 @@ class HTTPProvider:
             except urllib.error.HTTPError as e:
                 exc = _http_error(e, r)
             except (OSError, urllib.error.URLError, TimeoutError, http.client.HTTPException) as e:
-                exc = ProviderError(f"{r.name} connection error: {_clean(e, r)}", transient=True)
+                hint = ""
+                if r.backend == "ollama" and loopback_url(r.base):
+                    hint = "\nOllama が起動中か確認してください。別の接続先は kiso setup、体験版は kiso --demo で選べます。"
+                exc = ProviderError(
+                    f"{r.name} connection error: {_clean(e, r)}" + hint, transient=True
+                )
             except ProviderError as e:
                 exc = e
             except (UnicodeError, KeyError, TypeError, ValueError, AttributeError, IndexError) as e:

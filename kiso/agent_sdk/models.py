@@ -196,6 +196,7 @@ class ResultMessage:
     stop_reason: str | None = None
     uuid: str | None = None
     model: str | None = None
+    verification: dict | None = None
 
 
 @dataclass

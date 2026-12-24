@@ -23,12 +23,20 @@ class Ollama(OpenAI):
             if m.media:
                 item["images"] = [x.data for x in m.media if x.mime.startswith("image/")]
             ms.append(item)
-        opts = {"num_predict": request.max_tokens, **r.options.get("options", {})}
+        opts = dict(r.options.get("options", {}))
+        limit = opts.get("num_predict")
+        opts["num_predict"] = (
+            min(request.max_tokens, limit)
+            if type(limit) is int and limit > 0
+            else request.max_tokens
+        )
+        if "contextWindow" in r.options:
+            opts.setdefault("num_ctx", r.window)
         body = {"model": r.model, "stream": r.stream, "messages": ms, "options": opts}
         if request.tools:
             body["tools"] = [{"type": "function", "function": function(t)} for t in request.tools]
         if request.effort:
-            body["think"] = request.effort
+            body["think"] = request.effort if "gpt-oss" in r.model else True
         elif "think" in r.options:
             body["think"] = r.options["think"]
         return r.base + "/api/chat", self.auth(), body

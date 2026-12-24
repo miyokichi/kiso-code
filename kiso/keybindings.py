@@ -24,6 +24,8 @@ ACTIONS = {
     "chat:killAgents": "STOP_AGENTS",
     "chat:cycleMode": "BACKTAB",
     "chat:modelPicker": "MODELS",
+    "chat:commandPalette": "PALETTE",
+    "chat:verification": "CHECKS",
     "chat:increaseEffort": "EFFORT_UP",
     "chat:decreaseEffort": "EFFORT_DOWN",
     "chat:fastMode": "FAST",
@@ -60,6 +62,9 @@ CONTEXTS = {
 }
 ALT = {
     "p": "MODELS",
+    "k": "PALETTE",
+    "g": "DIFF",
+    "t": "CHECKS",
     "b": "WORD_BACK",
     "f": "WORD_NEXT",
     "d": "CUT_NEXT",
@@ -69,6 +74,9 @@ ALT = {
     "backspace": "CUT_BACK",
 }
 SPECIAL = {
+    "f2": "F2",
+    "f3": "F3",
+    "f4": "F4",
     "up": "UP",
     "down": "DOWN",
     "left": "LEFT",

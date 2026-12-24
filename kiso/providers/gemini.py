@@ -37,7 +37,17 @@ class Gemini(HTTPProvider):
                 contents.append({"role": role, "parts": parts})
         generation = {"maxOutputTokens": request.max_tokens}
         if request.effort:
-            generation["thinkingConfig"] = {"thinkingLevel": request.effort.upper()}
+            if r.model.removeprefix("models/").startswith("gemini-2.5"):
+                # 2.5 uses a token budget rather than Gemini 3 thinking levels.
+                budget = {"low": 1024, "medium": 4096}.get(request.effort, 8192)
+                generation["thinkingConfig"] = {
+                    "thinkingBudget": min(budget, max(128, request.max_tokens // 2))
+                }
+            else:
+                level = request.effort.upper()
+                if "pro" in r.model and level == "MEDIUM":
+                    level = "HIGH"
+                generation["thinkingConfig"] = {"thinkingLevel": level}
         body = {"contents": contents, "generationConfig": generation}
         if request.system:
             body["systemInstruction"] = {"parts": [{"text": request.system}]}

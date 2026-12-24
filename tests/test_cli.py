@@ -709,7 +709,13 @@ class CLI(Fixture):
             sid = a.sid
             cli.execute("demo query")
             self.assertEqual(cli.execute("/model"), "demo:demo")
+            with self.assertRaisesRegex(KisoError, "History transfer"):
+                cli.execute("/model openai:gpt-4.1")
+            self.assertEqual(cli.execute("/model"), "demo:demo")
+            confirmations = []
+            a.approve = lambda name, data, context: confirmations.append(name) or True
             cli.execute("/model openai:gpt-4.1")
+            self.assertEqual(confirmations, ["ShareHistory"])
             self.assertEqual(a.engine.route.backend, "openai")
             cli.execute("/model ollama:local:tag")
             self.assertEqual(a.engine.route.model, "local:tag")

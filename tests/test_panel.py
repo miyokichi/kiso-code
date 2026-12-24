@@ -16,6 +16,27 @@ from tests.test_core import Fixture
 
 
 class TestPanel(Fixture):
+    def test_commands_and_safe_file_completion(self):
+        self.setup_control()
+        (self.root / "guide book.txt").write_text("a")
+        (self.root / ".env").write_text("SAMPLE_KEY=private-marker")
+        (self.root / ".git").mkdir(exist_ok=True)
+        paths = self.control.action("/api/complete", {"prefix": "@"})["paths"]
+        self.assertIn('@"guide book.txt"', paths)
+        self.assertNotIn("@.env", paths)
+        self.assertNotIn("@.git/", paths)
+        self.assertEqual(self.control.action("/api/complete", {"prefix": "@../"})["paths"], [])
+        with self.assertRaises(KisoError):
+            self.control.action("/api/complete", {"prefix": ["a"]})
+        menu = self.control.action("/api/complete", {"prefix": "/"})["commands"]
+        self.assertIn("verify", menu)
+        self.assertIn("refactor", menu)
+        self.assertNotIn("exit", menu)
+        self.assertFalse(self.control.state()["jobs"])
+        self.assertNotIn("private-marker", dumps(self.control.state()))
+        self.agent.options.disable_slash = True
+        self.assertFalse(self.control.action("/api/complete", {"prefix": "/"})["commands"])
+
     def test_search_is_read_only_and_distinct_from_browser_commands(self):
         self.setup_control()
         self.assertNotIn("/login", self.control.command("/help"))
@@ -65,6 +86,8 @@ class TestPanel(Fixture):
         self.assertFalse(path.exists())
         with self.assertRaisesRegex(KisoError, "busy"):
             self.ask("second")
+        with self.assertRaisesRegex(KisoError, "busy"):
+            self.control.action("/api/changes", {})
         with self.assertRaisesRegex(KisoError, "matching"):
             self.control.action("/api/answer", {"id": "invalid", "answer": True})
         with self.assertRaisesRegex(KisoError, "boolean"):
@@ -72,6 +95,9 @@ class TestPanel(Fixture):
         self.control.action("/api/answer", {"id": pending["id"], "answer": True})
         events = self.done()
         self.assertEqual(path.read_text(), "important")
+        patch = self.control.action("/api/changes", {"scope": "session"})["files"][0]
+        self.assertEqual(patch["added"], 1)
+        self.assertIn("+important", patch["diff"])
         self.assertIn("tool_progress", [e["type"] for e in events])
         with self.assertRaisesRegex(KisoError, "matching"):
             self.control.action("/api/answer", {"id": pending["id"], "answer": True})
@@ -91,6 +117,7 @@ class TestPanel(Fixture):
         self.assertEqual(events[0]["type"], "reset")
         self.assertFalse(path.exists())
         self.assertFalse(self.db.history(self.agent.sid))
+        self.assertEqual(self.control.action("/api/changes", {})["files"], [])
 
     def test_interrupt_and_multi_choice(self):
         q = {
@@ -250,6 +277,20 @@ class TestPanel(Fixture):
             self.control.action("/api/query", {"prompt": "check", "media": [image] * 2})
         self.assertFalse(self.control.state()["busy"])
         self.assertFalse(self.backend.requests)
+
+    def test_panel_keeps_the_original_draft_and_hides_expanded_attachments(self):
+        self.setup_control(["received"])
+        (self.root / "example.txt").write_text("only for the model")
+        self.ask("読んで @example.txt")
+        events = self.done()
+        self.assertIn("only for the model", self.backend.requests[0].messages[-1].text)
+        self.assertNotIn("only for the model", dumps(events))
+        self.assertIn("読んで @example.txt", dumps(events))
+        self.control.events.clear()
+        self.control.history()
+        session = dumps(list(self.control.events))
+        self.assertNotIn("only for the model", session)
+        self.assertIn("読んで @example.txt", session)
 
     def test_history_and_stream_buffer(self):
         self.setup_control()

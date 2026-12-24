@@ -13,6 +13,7 @@ from pathlib import Path
 from . import __version__, git, integrations
 from .code_mode import CodeMode
 from .config import Config, Route
+from .continuity import pins
 from .engine import DEFAULT_SYSTEM, Engine, LimitError, Meter, Options, parse_answer
 from .extensions import Extensions, local_plugins
 from .files import Files
@@ -23,6 +24,7 @@ from .mcp import MCP, configs
 from .memory import Memory
 from .permissions import Policy, Rule
 from .providers import ProviderError
+from .routing import select as select_route
 from .schedule import Timers
 from .schema import check_schema, validate
 from .search import Search
@@ -30,7 +32,9 @@ from .storage import Store
 from .tasks import Tasks
 from .tools import Runner
 from .types import Call, EventSink, Message, Output, Provider, Request, Result, Tool
-from .util import Cancelled, Denied, KisoError, clip, deep_merge, dumps, split_list, uid
+from .util import Cancelled, Denied, KisoError, clip, deep_merge, digest, dumps, split_list, uid
+from .verification import Check
+from .verification import request as verification_request
 from .watch import Watch
 
 
@@ -458,6 +462,11 @@ class Agent:
                 parts.append(o.plan_instructions)
         if self.goal:
             parts.append("Active user goal: " + self.goal)
+        if saved := pins(self):
+            parts.append(
+                "User-pinned notes for this session (subject to current user instructions and permissions):\n"
+                + dumps(saved)
+            )
         for skill in split_list(agent_info.get("skills", [])):
             if skill in self.extensions.skills and (o.skills is None or skill in o.skills):
                 parts.append(self.extensions.skills[skill].body)
@@ -760,12 +769,22 @@ class Agent:
                 "message": msg.public(),
                 "uuid": msg.id,
             }
+            if msg.role == "user" and msg.display_text is not None:
+                event["display_text"] = msg.display_text
             if msg.role == "assistant":
-                event["message"].update(getattr(self.engine, "message_meta", {}))
-                event["message"]["model"] = self.last_model
+                if kind == "verification_result":
+                    # Keep the typed assistant event contract, without borrowing
+                    # a real provider's last response ID, tokens or attribution.
+                    event["message"].update(
+                        id=msg.id, type="message", model="kiso:verification", stop_reason="end_turn"
+                    )
+                else:
+                    event["message"].update(getattr(self.engine, "message_meta", {}))
+                    event["message"]["model"] = self.last_model
             self.emit(event)
 
     def _prompt(self, prompt, media, *, manual):
+        draft = prompt
         hook = self.hooks.fire("UserPromptSubmit", prompt=prompt)
         if hook.blocked:
             raise Denied(hook.reason)
@@ -798,7 +817,7 @@ class Agent:
             prompt = self.dynamic_context() + "\n\n" + prompt
             self._separate_context_sent = True
             self.store.update(self.sid, context_sent=True)
-        return Message("user", prompt, media=media)
+        return Message("user", prompt, media=media, display_text=draft if draft != prompt else None)
 
     def _goal_check(self, text):
         prompt = (
@@ -814,7 +833,7 @@ class Agent:
             return ""
         return "Continue toward the goal. " + str(verdict.get("next", ""))
 
-    def _loop(self, result):
+    def _loop(self, result, check=None):
         o = self.options
         compacted = False
         attempts = goal_checks = stops = 0
@@ -834,6 +853,7 @@ class Agent:
         attempted = set()
         last_error = None
         repeats = 0
+        recent = collections.deque(maxlen=12)
         while True:
             self.check_cancelled()
             if result.num_turns >= o.max_turns:
@@ -861,6 +881,11 @@ class Agent:
                 compacted = False
             tools = self.runner.advertised()
             req = Request(self.system_prompt(), history, tools, effort=self.active_effort)
+            if check:
+                req.system += (
+                    "\nThe harness will run the verification command after your response. "
+                    "Do not claim a pass in advance. Do not change the check to make it pass."
+                )
             pending = [name for name in required if not result.tool_successes.get(name)]
             if pending and not self.denials and not attempted.intersection(pending):
                 req.pending_tools = tuple(pending)
@@ -881,15 +906,25 @@ class Agent:
             if len(set(ids)) != len(ids) or len(ids) > 100:
                 raise ProviderError("Invalid tool call batch (duplicate IDs or too many calls)")
             self._append(reply.message())
+            repair = ""
             if reply.calls:
                 try:
                     self.engine.meter.check(self.engine.temporary or self.engine.route)
+                    batch = []
+                    batch_ok = True
                     for call in reply.calls:
                         if self.end_message is not None:
                             out = Output("Skipped after EndConversation", True)
                         else:
                             out = self.runner.call(call)
                         attempted.add(call.name)
+                        batch_ok = batch_ok and not out.error
+                        if o.repeat_error_limit:
+                            batch.append(
+                                digest(
+                                    dumps([call.name, call.arguments, out.error, out.text]).encode()
+                                )
+                            )
                         if not out.error:
                             last_error = None
                             repeats = 0
@@ -916,12 +951,26 @@ class Agent:
                                 "error_repeated_tool_failure",
                             )
                     self.hooks.fire("PostToolBatch", tool_use_ids=ids)
+                    if o.repeat_error_limit:
+                        recent.append(tuple(batch))
+                        if any(
+                            len(recent) >= width * 4
+                            and list(recent)[-width * 4 :] == list(recent)[-width:] * 4
+                            for width in (1, 2, 3)
+                        ):
+                            raise LimitError(
+                                "Repeated the same tools with identical results four times. "
+                                "Review progress before continuing.",
+                                "error_no_progress",
+                            )
                 except BaseException:
                     self.store.repair(self.sid)
                     raise
-                if self.end_message is None:
+                if check and batch_ok:
+                    repair = check.after_edits(reply.calls, required)
+                if self.end_message is None and not repair:
                     continue
-            text = self.end_message if self.end_message is not None else reply.text
+            text = self.end_message if self.end_message is not None else repair or reply.text
             missing = [name for name in pending if not result.tool_successes.get(name)]
             if missing:
                 reason = "Required tools did not succeed: " + ", ".join(missing)
@@ -951,7 +1000,6 @@ class Agent:
                 try:
                     value = parse_answer(text)
                     validate(value, o.schema)
-                    result.structured_output = value
                     text = dumps(value)
                 except KisoError as e:
                     if attempts >= o.schema_retries:
@@ -994,11 +1042,24 @@ class Agent:
                         "notification",
                     )
                     continue
-            result.result = text
+            if check and not check.run(repair=repair):
+                continue
+            if o.schema is not None:
+                # Only publish a candidate after all gates have accepted it.
+                result.structured_output = value
+            if not repair:
+                result.result = text
             return
 
     def query(
-        self, prompt: str, *, media=None, manual=True, workflow=None, read_only=False
+        self,
+        prompt: str,
+        *,
+        media=None,
+        manual=True,
+        workflow=None,
+        read_only=False,
+        task_kind=None,
     ) -> Result:
         if self.closed:
             raise KisoError("Session closed")
@@ -1026,6 +1087,15 @@ class Agent:
                 self.store.repair(self.sid)
                 if not prompt.strip() and not media:
                     raise KisoError("A non-empty prompt or attachment is required")
+                direct = (
+                    verification_request(prompt)
+                    if manual and not self.options.disable_slash and not self.parent
+                    else None
+                )
+                if direct is None:
+                    self.engine.sharing.ensure(self.engine.primary, "resume")
+                    if manual or task_kind:
+                        select_route(self, prompt, task_kind)
                 self.files.checkpoint = self.store.checkpoint(self.sid, prompt)
                 if (
                     not self._snapshot
@@ -1038,9 +1108,23 @@ class Agent:
                         "append": self.options.append_system,
                     }
                     self.store.update(self.sid, prompt_snapshot=self._snapshot)
-                self.store.update(self.sid, **self.engine.primary.metadata())
+                if direct is None or not self.store.info(self.sid)["meta"].get("route"):
+                    self.store.update(self.sid, **self.engine.primary.metadata())
+                check = None
+                if not self.parent and (
+                    direct is not None
+                    or (
+                        not self.policy.review
+                        and (self.options.verify or self.options.verify_command)
+                    )
+                ):
+                    check = Check(self, result, direct)
                 self._append(
-                    self._prompt(prompt, list(media or []), manual=manual and self.parent is None)
+                    self._prompt(
+                        prompt,
+                        list(media or []),
+                        manual=manual and self.parent is None and direct is None,
+                    )
                 )
                 if workflow:
                     out = self.runner.call(Call("Workflow", workflow))
@@ -1056,8 +1140,17 @@ class Agent:
                         ),
                         "workflow",
                     )
-                self._loop(result)
-                if self.options.prompt_suggestions and not self.parent and result.result:
+                if direct is None or not check.run():
+                    if direct is not None:
+                        self.engine.sharing.ensure(self.engine.primary, "resume")
+                        select_route(self, prompt, "implementation")
+                    self._loop(result, check)
+                if (
+                    self.options.prompt_suggestions
+                    and not self.parent
+                    and result.result
+                    and direct is None
+                ):
                     try:
                         suggestion = self.engine.side(
                             "Give a plausible next user request in their language, using at most one short "
@@ -1083,7 +1176,11 @@ class Agent:
             self.runner.extra_deny.clear()
             self.hooks.local = dict(self._agent_hooks)
             self.engine.temporary = None
-            result.model = self.last_model
+            result.model = (
+                "kiso:verification"
+                if result.verification and not result.num_turns
+                else self.last_model
+            )
             result.permission_denials = self.denials
             result.duration_ms = int((time.monotonic() - start) * 1000)
             meter = self.engine.meter
@@ -1131,6 +1228,8 @@ class Agent:
                 conversation=conversation,
                 dry_run=dry_run,
             )
+            if not dry_run and (paths or conversation):
+                self.store.invalidate_check(self.sid)
         if not dry_run:
             self.files.seen.clear()
         return paths

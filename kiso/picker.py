@@ -66,6 +66,66 @@ class Picker:
         self.loading = False
 
     @classmethod
+    def palette(cls, a):
+        from .commands import command_catalog
+
+        catalog = command_catalog(a)
+        if not a.options.disable_slash:
+            for key in a.mcp.prompts:
+                catalog.setdefault(key, "MCP プロンプト")
+        top = (
+            "review",
+            "verify",
+            "diff",
+            "pin",
+            "diagnose",
+            "test-gen",
+            "refactor",
+            "explain",
+            "compact",
+            "help",
+        )
+        order = dict.fromkeys([*top, *catalog])
+        return cls(
+            a,
+            "palette",
+            "コマンドとスキル",
+            "名前や用途で検索  ·  Enter で下書きに挿入します。送信前に編集できます。",
+            [
+                Choice("draft", "/" + name, "/" + name, catalog[name])
+                for name in order
+                if name in catalog and name.isprintable() and len(name.split()) == 1
+            ],
+        )
+
+    @classmethod
+    def checks(cls, a):
+        from .verification import command_for
+
+        previous = a.store.info(a.sid)["meta"].get("verification") or {}
+        command = command_for(a)
+        items = [Choice("draft", "/verify", "テストを実行", "モデルを使わずに終了コードを確認")]
+        if a.options.fix_attempts:
+            items.append(
+                Choice(
+                    "draft",
+                    "/verify --fix",
+                    "失敗時に修正して再検証",
+                    f"最大 {a.options.fix_attempts} 回まで修正  ·  モデルを使用",
+                )
+            )
+        if previous:
+            attempts = "\n".join(
+                f"{i} 回目  {v['status']}  ·  exit {v['exit_code']}  ·  {v['duration_ms']:,} ms"
+                for i, v in enumerate(previous["attempts"], 1)
+            )
+            items.append(Choice("view", attempts, "前回の検証結果", previous["summary"]))
+        note = command or "テストを検出できません。起動時に --verify-command を指定してください。"
+        if a.policy.mode == "plan":
+            note = "計画モードではテストを実行できません。Shift+Tab でモードを切り替えられます。"
+        return cls(a, "checks", "テストで検証  ·  Enter で下書きに挿入", note, items)
+
+    @classmethod
     def models(cls, a):
         r, c = a.engine.route, a.config
         items = [Choice("close", "", r.name, "現在のモデル  ·  " + origin(r))]
@@ -233,7 +293,12 @@ class Picker:
             items.append(
                 Choice("view", t.get("description", ""), f"#{t['id']}  {t['subject']}", t["status"])
             )
-        for j in a.jobs.list(a.sid):
+        jobs = a.jobs.list(a.sid)
+        queued = {j.get("agent_id") for j in jobs}
+        for m in a.team.list()["members"]:
+            if m["type"] != "lead" and m["id"] not in queued:
+                items.append(Choice("view", m["id"], "Agent  ·  " + m["name"], m["status"]))
+        for j in jobs:
             items.append(
                 Choice(
                     "view", j["description"], j["task_id"] + "  " + j["description"], j["status"]
@@ -249,7 +314,7 @@ class Picker:
         return cls(
             a,
             "tasks",
-            "タスクとタイマー",
+            "タスクとタイマー  ·  サブエージェント",
             "表示時点の状態です。バックグラウンド処理とタイマーは /stop ID で停止できます。",
             items,
         )
@@ -293,6 +358,14 @@ class Picker:
                 and key in item.key.casefold()
             )
         ]
+        if self.mode == "palette" and key:
+            typed = key.lstrip("/")
+            self.matches.sort(
+                key=lambda item: (
+                    item.key[1:].casefold() != typed,
+                    not item.key[1:].casefold().startswith(typed),
+                )
+            )
         self.index = 0
 
     @property

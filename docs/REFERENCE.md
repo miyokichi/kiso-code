@@ -6,8 +6,8 @@
 
 | 対象 | 公開名 | 同名の登録 | 同名登録なし | Kiso にのみ登録された名前 |
 | --- | ---: | ---: | ---: | ---: |
-| [CLI の長いオプション](https://code.claude.com/docs/en/cli-reference) | 83 | 82 | 1 | 43 |
-| [スラッシュコマンド](https://code.claude.com/docs/en/commands) | 132 | 118 | 14 | 27 |
+| [CLI の長いオプション](https://code.claude.com/docs/en/cli-reference) | 83 | 82 | 1 | 56 |
+| [スラッシュコマンド](https://code.claude.com/docs/en/commands) | 132 | 118 | 14 | 38 |
 | [組み込みツール](https://code.claude.com/docs/en/tools-reference) | 60 | 57 | 3 | 4 |
 | [フックイベント](https://code.claude.com/docs/en/hooks) | 35 | 35 | 0 | 0 |
 
@@ -23,7 +23,7 @@
 
 ### Kiso 側だけにある名前
 
-`--allowed-tools` `--api-key-env` `--ask-tools` `--await-initialize` `--backend` `--background` `--background-timeout` `--base-url` `--code-mode` `--context-window` `--cwd` `--demo` `--disallowed-tools` `--env-file` `--help` `--home` `--initialize-fields` `--link-pr` `--literal-model` `--local-models-only` `--max-depth` `--max-tokens` `--no-color` `--no-env-file` `--no-stream` `--output-style` `--plan-mode-instructions` `--plan-model` `--plugin-dir-no-mcp` `--port` `--prices` `--provider` `--rc` `--require-tools` `--retries` `--sandbox` `--script` `--strip-thinking` `--temperature` `--timeout` `--tool-format` `--trust-project` `--tui`
+`--allow-remote-bench` `--allowed-tools` `--api-key-env` `--ask-tools` `--auto-route` `--await-initialize` `--backend` `--background` `--background-timeout` `--base-url` `--bench-guided` `--bench-runs` `--code-mode` `--context-window` `--cwd` `--demo` `--disallowed-tools` `--env-file` `--fix-attempts` `--help` `--history-policy` `--home` `--implementation-model` `--initialize-fields` `--link-pr` `--literal-model` `--local-models-only` `--max-depth` `--max-tokens` `--no-auto-route` `--no-color` `--no-env-file` `--no-stream` `--output-style` `--plan-mode-instructions` `--plan-model` `--plugin-dir-no-mcp` `--port` `--prices` `--provider` `--rc` `--require-tools` `--research-model` `--retries` `--review-model` `--sandbox` `--script` `--strip-thinking` `--temperature` `--timeout` `--tool-format` `--trust-project` `--tui` `--tuning` `--verify` `--verify-command`
 
 
 ## スラッシュコマンド
@@ -38,7 +38,7 @@
 
 ### Kiso 側だけにある名前
 
-`/?` `/app` `/backend` `/commit` `/fork-session` `/mode` `/models` `/permissions-mode` `/plugins` `/pr` `/q` `/quit` `/rc` `/release-notes` `/reset` `/restore` `/send` `/sessions` `/settings` `/suggestions` `/summarize` `/task` `/timers` `/tools` `/tp` `/undo` `/workflow`
+`/?` `/a11y` `/app` `/backend` `/commit` `/diagnose` `/explain` `/fix-ci` `/fork-session` `/mode` `/models` `/perf` `/permissions-mode` `/pin` `/pins` `/plugins` `/pr` `/pr-draft` `/q` `/quit` `/rc` `/refactor` `/release-notes` `/reset` `/restore` `/send` `/sessions` `/settings` `/suggestions` `/summarize` `/task` `/test-gen` `/timers` `/tools` `/tp` `/undo` `/unpin` `/workflow`
 
 
 ## 組み込みツール

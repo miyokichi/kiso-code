@@ -5,6 +5,12 @@
 
 Anthropic の公式製品ではありません。Claude Code 本体、公式 SDK、アカウントへのログインは不要です。非公開の内部実装やクラウドサービスを含む完全な互換性はありません。[公開仕様との対応表](docs/COMPATIBILITY.md)で、実装範囲と相違点を確認できます。
 
+[画面と操作のガイド](docs/WORKFLOWS.md) · [コマンドを検索](docs/COMMANDS.md) · [モデル設定](docs/MODELS.md) · [変更履歴](CHANGELOG.md)
+
+0.2.0 では、`/verify --fix` でテストを実行し、失敗した場合にモデルに修正を任せて再検証できます。調査・実装・レビューでモデルを使い分けるには [`--auto-route` の設定](docs/WORKFLOWS.md#依頼ごとにモデルを選ぶ)、同じ課題で性能を比較するには [`kiso bench` の使い方](docs/WORKFLOWS.md#同じ課題で比較する)を参照してください。
+
+![会話、変更、検証をまとめた Kiso Code の操作画面](docs/assets/panel.png)
+
 ## uv で使う
 
 [uv](https://docs.astral.sh/uv/getting-started/installation/) を用意し、リポジトリのルートで実行します。ソース ZIP を展開した場合は `cd kiso-code` から始めます。
@@ -35,7 +41,17 @@ ANTHROPIC_API_KEY=
 GEMINI_API_KEY=
 ```
 
-OpenAI の例です。1 行目はキーを表示せず、通信せずに読み込み元を確認します。`"configured": true` と `"source": ".env"` が表示されたら、2 行目で対話を始められます。実際のモデルへの依頼には料金が発生する場合があります。
+キーを書いたら、`uv run kiso setup` で使いたい接続先を選んでください。候補の一覧表示には通信せず、キーの値も表示しません。番号を選ぶとユーザー設定に保存します。Enter だけなら変更しません。
+
+| 使いたい画面 | 起動コマンド | 最初の操作 |
+| --- | --- | --- |
+| ブラウザ | `uv run kiso --desktop` | 表示されたローカル URL を開き、上の「コマンド」を選ぶ |
+| 全画面の端末 | `uv run kiso --tui fullscreen` | F2 でスキルを検索、F3 で差分、F4 で検証 |
+| 通常の端末 | `uv run kiso` | `/help` でコマンドを検索、`/model` でモデルを変更 |
+
+画面だけ試すときは `uv run kiso --demo --desktop` が使えます。デモの回答は固定です。
+
+毎回接続先を指定することもできます。OpenAI の例では、1 行目はキーを表示せず、通信せずに読み込み元を確認します。`"configured": true` と `"source": ".env"` が表示されたら、2 行目で対話を始められます。実際のモデルへの依頼には料金が発生する場合があります。
 
 ```sh
 uv run kiso auth status --backend openai
@@ -63,7 +79,7 @@ python3 kiso.pyz --bare --demo -p --no-session-persistence 'ファイルを一�
 ソースから `python3 -m kiso` でも実行できます。ビルド済み wheel をインストールする場合は次の手順です。
 
 ```sh
-python3 -m pip install --no-index --no-deps ./kiso_code-0.1.1-py3-none-any.whl
+python3 -m pip install --no-index --no-deps ./kiso_code-0.2.0-py3-none-any.whl
 kiso doctor
 ```
 
@@ -153,7 +169,7 @@ kiso --settings examples/settings.json --backend local --name sample
 /exit
 ```
 
-`/model` でモデル名だけを指定すると、現在の接続先が維持されます。プロファイル名か `backend:model` なら別の接続先に切り替えられます。**次の送信時には会話履歴、ツール結果、添付ファイル、プロジェクト指示も新しい接続先に渡ります。** 分けたい場合は先に `/clear` で新しい会話にしてください。再開時に保存済みの接続先が変わった場合は明示的な再選択を求めます。
+`/model` でモデル名だけを指定すると、現在の接続先が維持されます。プロファイル名か `backend:model` なら別の接続先に切り替えられます。**新しい送信先には会話履歴、ツール結果、添付ファイル、プロジェクト指示も渡ります。** 既定では新しい外部の送信先を確認します。詳細は[履歴の扱い](docs/WORKFLOWS.md#履歴を渡す範囲)を確認してください。分けたい場合は先に `/clear` で新しい会話にしてください。再開時に保存済みの接続先が変わった場合は明示的な再選択を求めます。
 
 ```sh
 kiso --settings examples/settings.json --resume sample
@@ -170,6 +186,10 @@ kiso --continue --fork-session --name experiment --backend local --settings exam
 | 調査だけ行う | `kiso --permission-mode plan` または `/plan 移行手順を調べて` |
 | ファイルを渡す | `@src/main.py`、`@"space name.txt"` |
 | シェルを明示的に実行する | `!git status --short`。通常の許可判定を通ります |
+| テストを実行する | `/verify` で終了コードを確認、`/verify --fix` で失敗したときに最大 2 回の修正と再実行 |
+| 実装の前提を保持する | `/pin Python 3.11 で動作させる`、`/pins`、`/unpin 1` |
+| 組み込み 27 種と追加済みスキルを探す | `kiso skills テスト`、`/diagnose`、`/test-gen`、`/refactor`、`/pr-draft` |
+| 用途別にモデルを使う | [自動振り分けとベンチマーク](docs/WORKFLOWS.md#依頼ごとにモデルを選ぶ) |
 | 変更を確認する | `/diff`、`/diff session`、`/review --session`、`/review --base main`、`/ultrareview` |
 | PR のコメントと CI を調べる | `/pr-comments`、`kiso pr-comments`、[CodeHost の設定と承認](docs/GUIDE.md#pr-のコメントと-ci) |
 | 戻す | `/rewind`、`/undo`。ファイルの復元は外部変更があれば中止します |
@@ -189,7 +209,9 @@ kiso --continue --fork-session --name experiment --backend local --settings exam
 
 `kiso --desktop --demo --bare --port 0` でローカル限定の画面を起動できます。表示された秘密の URL は手元だけで使い、終了時は起動した端末で Ctrl+C を押してください。モデルの切り替え、差分の確認、承認、質問への回答、取り消しに対応します。画像対応のモデルを使う場合は、スクリーンショットの貼り付けやドロップもできます。画像は会話履歴に含まれます。
 
-![Kiso のローカルセッション](docs/assets/panel.png)
+Ctrl+K または ⌘K でコマンドやスキルを検索できます。「変更」では会話内と Git の差分を切り替え、「検証」ではテスト実行と失敗時の修正を選べます。詳しくは[画面の使い方](docs/WORKFLOWS.md#ブラウザ)を参照してください。
+
+![会話の中で変更したファイルの差分](docs/assets/changes.png)
 
 ### 自動化で使う
 

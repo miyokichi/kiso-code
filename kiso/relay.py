@@ -361,6 +361,15 @@ def client(config, ns, command):
         or ns.from_pr
         or ns.model
         or ns.plan_model
+        or ns.tuning != "auto"
+        or ns.auto_route is not None
+        or ns.research_model
+        or ns.implementation_model
+        or ns.review_model
+        or ns.verify
+        or ns.verify_command
+        or ns.fix_attempts != 2
+        or ns.history_policy != "ask"
         or ns.plan_mode_instructions
         or ns.backend
         or ns.base_url

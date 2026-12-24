@@ -1,6 +1,6 @@
 # Kiso Code 操作ガイド
 
-[最初に読む](../README.md) · [接続先](MODELS.md) · [Python と自動化](SDK.md) · [安全な運用](../SECURITY.md) · [互換性](COMPATIBILITY.md)
+[最初に読む](../README.md) · [作業の流れと画面例](WORKFLOWS.md) · [接続先](MODELS.md) · [Python と自動化](SDK.md) · [安全な運用](../SECURITY.md) · [互換性](COMPATIBILITY.md)
 
 例は POSIX シェルで `kiso` コマンドを使っています。uv では `uv run kiso`、単体版では `python3 /保存先/kiso.pyz` に置き換えられます。[.env での認証方法](MODELS.md#env-からの認証)はどの起動方法でも共通です。日本語入力には UTF-8 の端末を推奨します。コマンド名は英語です。`--help` は起動オプション、対話中の `/help` は読み込んだスキルや MCP プロンプトを含む一覧です。
 
@@ -264,7 +264,7 @@ Web 検索は `KISO_SEARCH_URL` に設定した SearXNG の JSON 検索エンド
 | 分岐 | `/branch 別案`、`/fork 新しい依頼`、`kiso -c --fork-session --name 別案` |
 | メタデータ | `--metadata sprint=7`、`/tags sprint=7`、`/tags clear`、`/project 表示名` |
 | PR との対応付け | `--link-pr 42`、`/pr 42`、`--from-pr 42`。ローカルの履歴の検索用です |
-| 文脈の管理 | `/context`、`/compact 残したい内容`、`/autocompact 12000`、`/autocompact off` |
+| 文脈の管理 | `/pin 方針`、`/pins`、`/unpin 1`、`/context`、`/compact 残したい内容`、`/autocompact 12000`、`/autocompact off` |
 | 履歴に残さない追加の質問 | `/btw 質問`、`/recap`。現在の履歴を使ってツールなしで問い合わせます。利用量は記録します |
 | 会話の書き出し | `/export 記録.md`、`kiso export ID file.jsonl`、`kiso history ID`、`/copy 2` |
 | 取り消し | `/rewind`、`/rewind 番号 files`、`/rewind 番号 chat`、`/rewind 番号 both`、`/undo` |
@@ -307,7 +307,7 @@ kiso diff --continue
 対話中の `/ultrareview main` は、基準ブランチからの差分を 3 つの観点で並行して調査し、結果をまとめます。非対話の例は `kiso ultrareview main --allowed-tools Workflow --output-format json` です。コードの変更は許可しません。複数モデル呼び出しの費用がかかる場合があります。
 
 - `/review` はローカルの Git 差分を使い、読み取り可能な追跡ファイルから最大 400 件を対象にします。`/review --base main` は指定コミットとの比較です。未追跡ファイルは差分に含まれません。ファイル名の一覧と各パッチの見出しを照合します。制御文字、二重引用符、バックスラッシュを含むパスや UTF-8 に変換できない名前は省きます。Git から取得するデータが 16 MB を超えた場合は処理を中止します。
-- 通常のレビューと `/security-review` は独自ツールを含む変更系ツールを除外します。`/review --fix` は修正を依頼するため通常の実行権限を使います。`/verify`、`/simplify`、`/commit` は専用の指示でモデルに依頼します。結果と実際の変更を確認してください。
+- 通常のレビューと `/security-review` は独自ツールを含む変更系ツールを除外します。`/review --fix` は修正を依頼するため通常の実行権限を使います。`/verify` はハーネスがテストを実行し、`/verify --fix` は失敗時に修正と再検証を行います。[テストと権限](WORKFLOWS.md#テストを起点に修正する)を参照してください。`/simplify` と `/commit` は専用の指示でモデルに依頼します。結果と実際の変更を確認してください。
 - `/ultrareview` は 3 人分の独立したローカルレビューを実行して集約します。`/deep-research 質問` は 3 つの観点から資料を調査します。いずれも `Workflow` と `Agent` が必要です。Web 調査には Web ツールの許可も必要です。
 - `kiso --worktree experiment` で `.kiso/worktrees/experiment` に `kiso/experiment` ブランチを用意します。`kiso worktree` で一覧、`kiso worktree remove experiment` で未保存・未追跡・無視対象の変更がない作業ツリーだけを削除します。ブランチは残ります。`.kiso/worktrees/` を Git の除外対象にすることを推奨します。
 - tmux があれば `kiso --tmux --worktree experiment` で端末を分けられます。`--teammate-mode tmux` は作業中の子エージェントの状態を別ペインに出します。既定は `in-process` です。

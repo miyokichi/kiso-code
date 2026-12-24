@@ -15,6 +15,7 @@ import urllib.parse as url
 import urllib.request
 from html.parser import HTMLParser
 
+from . import __version__
 from .util import Denied, KisoError, clip, digest, dumps
 
 LIMIT = 3_000_000
@@ -87,7 +88,7 @@ def _response(host, port, ip, parts, headers):
         url.urlunsplit(("", "", parts.path or "/", parts.query, "")), safe="/?&=%+;,:@!$()'*-._~"
     )
     headers = {
-        "User-Agent": "Kiso-Code/0.1 (user-requested fetch)",
+        "User-Agent": f"Kiso-Code/{__version__} (user-requested fetch)",
         "Accept-Encoding": "identity",
         **(headers or {}),
     }

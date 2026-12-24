@@ -23,6 +23,8 @@ from .util import KisoError, dumps, load_json, redact, safe_name, save_json, sec
 
 
 def doctor(c, r):
+    from .setup import suggestions
+
     result = {
         "kiso": __version__,
         "python": platform.python_version(),
@@ -34,6 +36,7 @@ def doctor(c, r):
         "settings": c.sources,
         "backend": r.backend,
         "model": r.model,
+        "configured_backends": suggestions(c),
         "endpoint": r.base,
         "local_models_only": c.local_models_only,
         "auth": {
@@ -106,6 +109,15 @@ def _show(obj, format="text"):
 
 def manage(cmd, ns, c):
     from .cli import launch, make_options, make_policy, make_route
+
+    if cmd == "setup":
+        from .setup import setup
+
+        return setup(c, ns)
+    if cmd == "bench":
+        from .bench import benchmarks
+
+        return benchmarks(c, ns)
 
     if cmd == "models" and ns.prompt and ns.prompt[0] in ("add", "remove", "default", "use"):
         from .profiles import manage as manage_profiles
@@ -249,7 +261,11 @@ def manage(cmd, ns, c):
                     else [t.public() for t in a.runner.available().values()]
                 )
             else:
-                value = {k: d.description for k, d in a.extensions.skills.items()}
+                value = {
+                    k: d.description
+                    for k, d in a.extensions.skills.items()
+                    if raw.casefold() in (k + " " + d.description).casefold()
+                }
     elif cmd in ("init", "review", "ultrareview"):
         ns.prompt = ["/" + cmd, *parts]
         return launch(ns, c, Printer(ns.output_format, verbose=ns.verbose))
@@ -281,6 +297,9 @@ def special(cmd, argv):
         from .cli import add_env_file_options
 
         add_env_file_options(p)
+        p.add_argument(
+            "--all", action="store_true", help="Show credential sources for all backends, offline"
+        )
         p.add_argument("--bare", action="store_true")
         p.add_argument("--safe-mode", action="store_true")
         p.add_argument("--restricted", action="store_true")
@@ -533,6 +552,13 @@ def special(cmd, argv):
 
 
 def _auth(c, ns):
+    if ns.all:
+        if ns.action != "status" or ns.backend or ns.base_url or ns.api_key_env is not None:
+            raise KisoError("Use auth status --all without backend overrides")
+        from .setup import candidates
+
+        _show({"backends": candidates(c)})
+        return 0
     route = c.route(backend=ns.backend, base_url=ns.base_url, key_env=ns.api_key_env)
     key = route.key_env
     if ns.action == "status":

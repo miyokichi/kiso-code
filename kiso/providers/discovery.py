@@ -7,6 +7,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from .. import __version__
 from ..config import BACKENDS, Route
 from ..util import KisoError, terminal
 from .anthropic import Anthropic
@@ -38,7 +39,7 @@ def _get(url, headers, r):
                 **headers,
                 **r.headers,
                 "Accept": "application/json",
-                "User-Agent": "Kiso-Code/0.1",
+                "User-Agent": f"Kiso-Code/{__version__}",
             },
         )
         with urlopen(req, min(30, r.timeout)) as fp:

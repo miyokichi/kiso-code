@@ -120,7 +120,12 @@ class Runner:
         cfg = self.a.config.data
         threshold = cfg.get("toolSearchThreshold", 16)
         use = threshold >= 0 and len(self.a.mcp.tools) > threshold
-        compact = cfg.get("compactTools", False)
+        from .tuning import strategy
+
+        route = self.a.engine.temporary or self.a.engine.route
+        compact = cfg.get(
+            "compactTools", strategy(route, self.a.engine.tuning_for(route)) == "compact"
+        )
         common = {
             "Read",
             "Glob",
@@ -139,10 +144,15 @@ class Runner:
             "ExitPlanMode",
         }
         self.deferred = {}
+        # A small MCP catalogue stays visible unless the user explicitly opts into deferral.
+        if not use and "compactTools" not in cfg and self.a.options.tuning == "auto":
+            common.update(self.a.mcp.tools)
         if "ToolSearch" in tools and (compact or use):
             for name, t in list(tools.items()):
-                if name not in self.loaded and (
-                    compact and name not in common or use and name in self.a.mcp.tools
+                if (
+                    name not in self.loaded
+                    and name not in self.a.options.required_tools
+                    and (compact and name not in common or use and name in self.a.mcp.tools)
                 ):
                     self.deferred[name] = tools.pop(name)
         elif not self.a.policy.filters:
@@ -264,7 +274,7 @@ class Runner:
                 raise Denied("The code host target or operation changed. Request a fresh approval.")
         return args, prepared, pre.context
 
-    def call(self, call: Call, *, workflow_job=None):
+    def call(self, call: Call, *, workflow_job=None, verification=False):
         a = self.a
         name, args = call.name, call.arguments
         start = time.monotonic()
@@ -278,10 +288,23 @@ class Runner:
             }
         )
         try:
+            expected = args.copy() if verification else None
             args, prepared, context = self._authorize(call, detached=workflow_job is not None)
+            if verification and (name != "Bash" or name in self.custom or args != expected):
+                raise Denied("The verification command must run unchanged in the foreground")
             a.check_cancelled()
             if workflow_job and workflow_job.cancel.is_set():
                 raise Cancelled("Workflow cancelled")
+            if not verification and (
+                name in WRITE
+                or name
+                in {"Bash", "PowerShell", "Monitor", "REPL", "EnterWorktree", "ExitWorktree"}
+            ):
+                # A command can mutate files even on failure or interruption.
+                owner = a
+                while owner.parent:
+                    owner = owner.parent
+                owner.store.invalidate_check(owner.sid)
             value = self.dispatch(name, args, prepared, call.id, workflow_job=workflow_job)
             if isinstance(value, Output):
                 output = value
@@ -308,6 +331,10 @@ class Runner:
             subprocess.SubprocessError,
         ) as e:
             output = Output(str(e) or type(e).__name__, True)
+        if verification:
+            from .verification import empty_run
+
+            output.details["empty_tests"] = empty_run(output.text)
         post = a.hooks.fire(
             "PostToolUseFailure" if output.error else "PostToolUse",
             name,

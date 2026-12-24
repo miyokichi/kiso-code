@@ -179,6 +179,9 @@ def detach(a, ns, prompt):
         ("--local-models-only", a.config.local_models_only),
         ("--trust-project", a.config.trusted),
         ("--no-stream", not r.stream),
+        ("--verify", a.options.verify),
+        ("--auto-route", bool(a.options.routing)),
+        ("--no-auto-route", not a.options.routing),
         ("--strict-mcp-config", a.options.strict_mcp),
         ("--disable-slash-commands", a.options.disable_slash),
         ("--exclude-dynamic-system-prompt-sections", a.options.separate_context),
@@ -191,6 +194,13 @@ def detach(a, ns, prompt):
             args.append(flag)
     for flag, val in (
         ("--agent", a.options.agent),
+        ("--verify-command", a.options.verify_command),
+        ("--fix-attempts", a.options.fix_attempts),
+        ("--history-policy", a.options.history_policy),
+        ("--tuning", a.options.tuning),
+        ("--research-model", a.options.routing.get("research")),
+        ("--implementation-model", a.options.routing.get("implementation")),
+        ("--review-model", a.options.routing.get("review")),
         ("--plan-model", a.options.plan_model or r.plan_model),
         ("--plan-mode-instructions", a.options.plan_instructions or None),
         ("--agents", ns.agents),

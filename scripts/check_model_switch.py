@@ -3,7 +3,8 @@
 Only loopback targets are allowed. The model has Read and Edit. A separate
 Python interpreter runs the test only after verifying every byte of the patch.
 Use --single-task for a separate Japanese request with constrained tool output,
-or --test-tool to also let the model invoke one guarded test command.
+--test-tool to also let the model invoke one guarded test command, or
+--verify-fix to exercise the harness-managed test and automatic coding route.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ class Addition(unittest.TestCase):
         self.assertEqual(add(7, -3), 4)
 """
 CHECK_COMMAND = "python3 -I -S verify.py"
-CHECK = """import subprocess, sys, tempfile
+CHECK = """import os, subprocess, sys, tempfile
 from pathlib import Path
 source = Path("calc.py").read_bytes()
 test = Path("test_calc.py").read_bytes()
@@ -36,12 +37,15 @@ if source not in ({before!r}, {after!r}) or test != {suite!r}:
 with tempfile.TemporaryDirectory() as folder:
     Path(folder, "calc.py").write_bytes(source)
     Path(folder, "test_calc.py").write_bytes(test)
-    status = subprocess.run(
+    run = subprocess.run(
         [sys.executable, "-B", "-S", "-m", "unittest", "-q"],
-        cwd=folder, timeout=10, check=False
-    ).returncode
-    if status:
-        raise SystemExit(status)
+        cwd=folder, timeout=10, check=False,
+        text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+    )
+    # Tracebacks should refer to the project, not to the disposable test copy.
+    print(run.stdout.replace(str(Path(folder).resolve()) + os.sep, ""), end="")
+    if run.returncode:
+        raise SystemExit(run.returncode)
     print("Verified both test cases.")
 """
 
@@ -103,7 +107,7 @@ def check(opts):
         print("Expected failure before editing confirmed", flush=True)
         state = Path(tmp) / "state"
         executable = [sys.executable, "-I", "-S", str(opts.pyz.resolve(strict=True))]
-        if opts.single_task or opts.test_tool:
+        if opts.single_task or opts.test_tool or opts.verify_fix:
             # The Messages endpoint has no JSON grammar parameter. The llama.cpp
             # server used here also exposes Chat Completions under /v1.
             backend = "openai" if opts.editor_backend == "anthropic" else opts.editor_backend
@@ -116,7 +120,7 @@ def check(opts):
                 "calc.py の add(8, 5) が 13 でなく 3 になります。ファイルを読んでバグを修正してください。"
                 "1行だけ変更し、結果を短く報告してください。"
             )
-            if opts.test_tool:
+            if opts.test_tool or opts.verify_fix:
                 command = verified_command(repo)
                 tools += ",Bash"
                 allow += f",Bash({command})"
@@ -124,6 +128,34 @@ def check(opts):
                     "calc.py の add(8, 5) が 13 でなく 3 になります。Read で calc.py を読み、"
                     f"Edit で1行だけ修正し、最後に Bash で {command} を実行してテストを確認してください。"
                 )
+            if opts.verify_fix:
+                profiles["editor"] = profile(backend, url, opts.editor, "schema")
+                profiles["editor"]["timeout"] = 360
+                prompt = "/verify --fix calc.py の add を Read で確認して Edit で引き算を足し算に修正。テストはハーネスが再実行します。"
+                route = [
+                    "--settings",
+                    json.dumps({"profiles": profiles}),
+                    "--backend",
+                    "reader",
+                    "--auto-route",
+                    "--implementation-model",
+                    "editor",
+                    "--verify-command",
+                    command,
+                    "--fix-attempts",
+                    "2",
+                ]
+            else:
+                route = [
+                    "--backend",
+                    backend,
+                    "--base-url",
+                    url,
+                    "--api-key-env",
+                    "",
+                    "--model",
+                    opts.editor,
+                ]
             cmd = [
                 *executable,
                 "--cwd",
@@ -132,14 +164,8 @@ def check(opts):
                 str(state),
                 "--bare",
                 "--local-models-only",
-                "--backend",
-                backend,
-                "--base-url",
-                url,
-                "--api-key-env",
-                "",
-                "--model",
-                opts.editor,
+                "--no-env-file",
+                *route,
                 "--temperature",
                 "0",
                 "--context-window",
@@ -151,13 +177,13 @@ def check(opts):
                 "--tools",
                 tools,
                 "--require-tools",
-                tools,
+                "Read,Edit" if opts.verify_fix else tools,
                 "--allowed-tools",
                 allow,
                 "--tool-format",
                 "schema",
                 "--output-format",
-                "stream-json" if opts.test_tool else "json",
+                "stream-json" if opts.test_tool or opts.verify_fix else "json",
                 "--permission-mode",
                 "dontAsk",
                 "-p",
@@ -168,13 +194,11 @@ def check(opts):
                 check=False,
                 capture_output=True,
                 text=True,
-                timeout=200,
+                timeout=1500 if opts.verify_fix else 200,
                 cwd=repo,
                 stdin=subprocess.DEVNULL,
             )
-            if proc.returncode:
-                raise RuntimeError((proc.stdout[-600:], proc.stderr[-500:]))
-            if opts.test_tool:
+            if opts.test_tool or opts.verify_fix:
                 events = [json.loads(row) for row in proc.stdout.splitlines()]
                 calls = [
                     item
@@ -184,28 +208,43 @@ def check(opts):
                     if item["type"] == "tool_use"
                 ]
                 print("Agent tools", [call["name"] for call in calls], flush=True)
+            if proc.returncode:
+                if opts.verify_fix:
+                    print("Tool inputs", [item["input"] for item in calls])
+                raise RuntimeError((proc.stdout[-900:], proc.stderr[-500:]))
+            if opts.test_tool and (
+                [call["name"] for call in calls] != tools.split(",")
+                or calls[-1]["input"]["command"] != command
+                or calls[-1]["input"].get("run_in_background")
+                or not any(
+                    item["type"] == "tool_result"
+                    and item["tool_use_id"] == calls[-1]["id"]
+                    and not item.get("is_error")
+                    and "Verified both test cases." in str(item["content"])
+                    for event in events
+                    if event["type"] == "user"
+                    for item in event["message"]["content"]
+                )
+            ):
+                raise RuntimeError("Expected the agent to read, edit and run the guarded test")
+            result = events[-1] if opts.verify_fix or opts.test_tool else json.loads(proc.stdout)
+            if opts.verify_fix:
+                checks = result["verification"]["attempts"]
+                exits = [r["exit_code"] for r in checks]
+                print("Automatic coding route", result["model"], "check exits", exits)
                 if (
-                    [call["name"] for call in calls] != tools.split(",")
-                    or calls[-1]["input"]["command"] != command
-                    or calls[-1]["input"].get("run_in_background")
-                    or not any(
-                        item["type"] == "tool_result"
-                        and item["tool_use_id"] == calls[-1]["id"]
-                        and not item.get("is_error")
-                        and "Verified both test cases." in str(item["content"])
-                        for event in events
-                        if event["type"] == "user"
-                        for item in event["message"]["content"]
-                    )
+                    not result["model"].startswith("editor:")
+                    or exits[0] != 1
+                    or exits[-1] != 0
+                    or result["verification"]["status"] != "passed"
+                    or len(exits) > 3
                 ):
-                    raise RuntimeError("Expected the agent to read, edit and run the guarded test")
-                result = events[-1]
-            else:
-                result = json.loads(proc.stdout)
+                    raise RuntimeError("Expected measured failure, coding route and passing retry")
             if (
                 result["is_error"]
                 or result["permission_denials"]
-                or set(result["tool_successes"]) != set(tools.split(","))
+                or set(result["tool_successes"])
+                != set(("Read,Edit" if opts.verify_fix else tools).split(","))
             ):
                 raise RuntimeError("Expected a successful read and edit")
             if file.read_bytes() != AFTER.encode() or tests().returncode:
@@ -392,6 +431,11 @@ if __name__ == "__main__":
         "--single-task",
         action="store_true",
         help="Run a Japanese bug fix using Chat Completions, Responses or Ollama",
+    )
+    task.add_argument(
+        "--verify-fix",
+        action="store_true",
+        help="Run guarded /verify --fix with a local, automatically routed editor",
     )
     task.add_argument(
         "--test-tool",

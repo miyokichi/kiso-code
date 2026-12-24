@@ -223,7 +223,7 @@ class ModelSelection(Fixture):
             result = a.query("plan then implement")
             self.assertFalse(result.is_error, result.result)
             self.assertEqual(result.result, "implementation done")
-            self.assertEqual(approvals, ["ExitPlanMode"])
+            self.assertEqual(approvals, ["ShareHistory", "ExitPlanMode"])
             self.assertEqual(a.policy.mode, "acceptEdits")
             self.assertIs(a.engine.provider, primary)
             self.assertTrue(a.engine.custom)

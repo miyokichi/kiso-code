@@ -87,6 +87,15 @@ def _settings(o):
     ns = parser().parse_args([])
     extra = {
         "max-tokens",
+        "tuning",
+        "auto-route",
+        "research-model",
+        "implementation-model",
+        "review-model",
+        "history-policy",
+        "verify",
+        "verify-command",
+        "fix-attempts",
         "no-stream",
         "no-session-persistence",
         "tool-format",

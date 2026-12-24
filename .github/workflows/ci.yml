@@ -1,0 +1,99 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kiso-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_PYTHON_DOWNLOADS: never
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONUTF8: "1"
+
+jobs:
+  tests:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install test tools
+        run: |
+          if ! command -v tmux; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends tmux
+          fi
+          python -m pip install "uv>=0.10,<1"
+          uv sync --locked --python "$(command -v python)"
+      - name: Test without site packages
+        run: |
+          uv run --locked python -BS -W default -m unittest discover -q
+          uv run --locked python -BS scripts/compat.py --check
+          uv run --locked kiso bench fixture
+
+  panel:
+    name: Desktop and mobile UI
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Exercise local browser sessions
+        run: |
+          python -m pip install "playwright>=1.50,<2"
+          python -m playwright install --with-deps chromium
+          python -B scripts/check_panel.py --bundled
+
+  release:
+    name: Rebuild and verify distributions
+    needs: [tests, panel]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Prepare locked environment
+        run: |
+          python -m pip install "uv>=0.10,<1" "setuptools>=65" wheel
+          uv sync --locked --python "$(command -v python)"
+          uv build --no-sources --out-dir "$RUNNER_TEMP/kiso-uv"
+      - name: Test installed wheel, zipapp and extracted sources
+        run: |
+          python -B scripts/build.py --wheel --out dist
+          python -B scripts/check_release.py dist --uv --tests
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: kiso-code-${{ github.sha }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            dist/kiso.pyz
+            dist/kiso-code-source.zip
+            dist/kiso_code-*-py3-none-any.whl
+            dist/SHA256SUMS.txt

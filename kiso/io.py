@@ -55,6 +55,7 @@ class Printer:
         self.focus = False
         self.color = self.interactive and self.stream.isatty()
         self.pending = []
+        self.progress = None
 
     def _finish(self):
         if self.streaming:
@@ -70,6 +71,22 @@ class Printer:
     def line(self, obj):
         with self.lock:
             print(dumps(obj), file=self.stream, flush=True)
+
+    def diff(self, text):
+        # The fullscreen renderer assigns its own colours after wrapping.
+        if not self.color or self.progress or not isinstance(text, str):
+            self.say(text)
+            return
+        with self.lock:
+            self._finish()
+            for line in terminal(text).splitlines():
+                code = (
+                    "36"
+                    if line.startswith(("@@", "+++", "---"))
+                    else ("32" if line.startswith("+") else "31" if line.startswith("-") else "")
+                )
+                print(f"\033[{code}m{line}\033[0m" if code else line, file=self.stream)
+            self.stream.flush()
 
     def __call__(self, event):
         kind = event["type"]
@@ -115,10 +132,20 @@ class Printer:
                 return
             if event.get("parent_tool_use_id") and not self.verbose:
                 return
+            if (
+                self.progress
+                and not event.get("parent_tool_use_id")
+                and (kind == "tool_progress" or subtype == "verification")
+            ):
+                self.progress(event)
             if kind == "result":
+                report = event.get("verification")
+                local = report and (not event["num_turns"] or report.get("reported_by_harness"))
+                if report and not event["is_error"] and not local:
+                    self.say(report["summary"], error=not self.interactive)
                 if event["is_error"]:
                     self.say(event["result"], error=True)
-                elif not self.interactive or not self.partial:
+                elif not self.interactive or not self.partial or local:
                     self.say(event["result"])
                 else:
                     self._finish()
@@ -164,7 +191,19 @@ class Printer:
                 and not self.focus
                 and event.get("details", {}).get("diff")
             ):
-                self.say(clip(event["details"]["diff"], 1800))
+                self.diff(clip(event["details"]["diff"], 1800))
+            elif (
+                kind == "system"
+                and subtype == "verification"
+                and (self.interactive or self.verbose)
+            ):
+                if event["status"] == "running":
+                    self.say(
+                        f"  検証 {event['attempt']} 回目  ·  {event['command']}",
+                        error=not self.interactive,
+                    )
+                elif event["status"] == "failed":
+                    self.say(event["summary"], error=True)
             elif (
                 kind == "system"
                 and subtype == "model_switch"
@@ -190,7 +229,12 @@ class Printer:
             self.say(f"\nApproval requested · {name}  {context.get('reason', '')}")
             self.say(clip(context.get("diff") or dumps(redact(args), True), 6000))
             try:
-                return input("Allow once? [y/N] ").strip().casefold() in {"y", "yes", "はい"}
+                prompt = (
+                    "この会話で送信を許可しますか？"
+                    if name == "ShareHistory"
+                    else "今回だけ許可しますか？"
+                )
+                return input(prompt + " [y/N] ").strip().casefold() in {"y", "yes", "はい"}
             except EOFError:
                 return False
 

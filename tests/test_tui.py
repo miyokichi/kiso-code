@@ -186,6 +186,68 @@ class RendererTest(Fixture):
         self.assertIn("Enter", s.session.execute("/keybindings"))
         self.assertEqual(s.session.execute("/tui default"), "classic")
 
+    def test_palette_edits_drafts_without_sending(self):
+        s = self.session()
+        s.editor.insert("この関数")
+        s.handle("F2")
+        self.assertEqual(s.picker.mode, "palette")
+        for key in "refactor":
+            s.handle(key)
+        s.handle("ENTER")
+        self.assertEqual(s.editor.text, "/refactor この関数")
+        self.assertFalse(s.pending)
+        s.handle("\x1f")
+        self.assertEqual(s.editor.text, "この関数")
+        s.editor.set("/")
+        s.handle("\t")
+        for key in "検証":
+            s.handle(key)
+        self.assertIn("/verify", [row.key for row in s.picker.matches])
+        s.handle("ESC")
+        s.handle("F4")
+        self.assertEqual(s.picker.mode, "checks")
+        s.handle("DOWN")
+        s.handle("ENTER")
+        self.assertEqual(s.editor.text, "/verify --fix ")
+        self.assertFalse(s.pending)
+        s.handle("F3")
+        self.assertEqual(s.picker.mode, "compare")
+        s.handle("ESC")
+        self.assertEqual(s.editor.text, "/verify --fix ")
+        s.handle("F2")
+        s.handle("ENTER")
+        self.assertIn("退避", s.picker.note)
+        s.handle("ESC")
+        self.assertEqual(s.editor.text, "/verify --fix ")
+        s.agent.options.disable_slash = True
+        s.handle("F2")
+        self.assertIsNone(s.picker)
+
+    def test_running_tool_and_check_metrics(self):
+        s = self.session()
+        s.session.p.progress = s.progress
+        s.agent.engine.last_prompt = 64000
+        s.agent.options.max_budget = 1
+        info = s.metrics(100)
+        self.assertIn("64,000", info)
+        self.assertIn("/$1", info)
+        for status in ("started", "completed"):
+            s.session.p(
+                {"type": "tool_progress", "status": status, "tool_name": "Read", "tool_use_id": "r"}
+            )
+            s.drain()
+            self.assertEqual(s.tools, {"r": "Read"} if status == "started" else {})
+        s.session.p({"type": "system", "subtype": "verification", "attempt": 1, "status": "passed"})
+        s.drain()
+        self.assertIn("検証 成功", s.metrics(80))
+        s.agent.store.update(s.agent.sid, verification={"status": "passed", "stale": True})
+        s.load_check()
+        self.assertIn("再実行を推奨", s.metrics(80))
+        s.questions.append(Question("permission", ""))
+        s.handle("F4")
+        self.assertIsNone(s.picker)
+        self.assertEqual(s.questions[0].editor.text, "")
+
     def test_dialog_isolated(self):
         s = self.session()
         s.editor.insert("do not send")
@@ -687,6 +749,10 @@ class RendererTest(Fixture):
 
         try:
             until("KISO")
+            os.write(master, b"\x1bk")
+            until("コマンドとスキル")
+            os.write(master, b"\x03")
+            until("待機中")
             os.write(master, b"\x1bp")
             until("モデルの切り替え")
             os.write(master, b"\x03")

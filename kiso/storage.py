@@ -178,6 +178,18 @@ class Store:
                 return row["idx"]
         raise KisoError("No matching message in this session")
 
+    def invalidate_check(self, sid):
+        """Keep historical results but stop treating them as a current check."""
+        with self.write() as db:
+            row = db.execute("SELECT meta FROM sessions WHERE id=?", (sid,)).fetchone()
+            meta = json.loads(row["meta"])
+            report = meta.get("verification")
+            if not report or report.get("stale"):
+                return
+            report["stale"] = True
+            report["summary"] = "再検証を推奨 · 前回の" + report.get("summary", "")
+            db.execute("UPDATE sessions SET meta=? WHERE id=?", (dumps(meta), sid))
+
     def checkpoint_for(self, sid, mid):
         idx = self.message_index(sid, mid)
         rows = self.rows(
@@ -227,6 +239,22 @@ class Store:
 
     def history(self, sid, *, full=False):
         return [Message.decode(json.loads(r["data"])) for r in self.log(sid, full=full)]
+
+    def compact(self, sid, summary, retained, expected):
+        """Publish a summary and its complete suffix in a single transaction."""
+        with self.write() as db:
+            last = db.execute("SELECT max(idx) FROM messages WHERE sid=?", (sid,)).fetchone()[0]
+            if last != expected:
+                raise KisoError("Conversation changed while compacting. Try again.")
+            now = time.time()
+            db.executemany(
+                "INSERT INTO messages(sid,kind,data,stamp) VALUES(?,?,?,?)",
+                [
+                    (sid, "summary" if i == 0 else "retained", dumps(m.encode()), now)
+                    for i, m in enumerate([summary, *retained])
+                ],
+            )
+            db.execute("UPDATE sessions SET updated=? WHERE id=?", (now, sid))
 
     def recent(self, sid, limit=60, *, full=False):
         """Newest first. Strip native payloads and media bytes as each row is decoded."""

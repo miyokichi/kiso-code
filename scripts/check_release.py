@@ -160,6 +160,8 @@ def smoke(directory, src, base, version):
         return run([*python, "--home", home, "--cwd", repo, "--bare", *args], cwd=temp)
 
     verify(version in cli("--version"), "Version mismatch")
+    report = json.loads(cli("bench", "fixture", "--output-format", "json"))
+    verify(report["targets"][0]["passed"] == 3, "Bundled benchmark failed")
     help_item = json.loads(cli("help", "Edit", "--output-format", "json"))[0]
     verify(
         "file_path" in help_item["required"] and help_item["name"] == "Edit",
@@ -242,6 +244,53 @@ def smoke(directory, src, base, version):
         final,
     )
     verify(json.loads(cli("agents", "--output-format", "json"))[0]["state"] == "completed", bg)
+    if os.name == "posix":
+        # Run only the constant test. The model may edit a text fixture, never
+        # the test itself or an executable file.
+        sample = repo / "answer.txt"
+        sample.write_bytes(b"41")
+        repair = temp / "repair.jsonl"
+        repair.write_text(
+            '{"calls":[{"name":"Read","arguments":{"file_path":"answer.txt"}}]}\n'
+            '{"calls":[{"name":"Edit","arguments":{"file_path":"answer.txt",'
+            '"old_string":"41","new_string":"42"}}]}\n'
+            '{"text":"Done"}\n',
+            encoding="ascii",
+        )
+        (repo / "check.py").write_text(
+            "from pathlib import Path\nraise SystemExit(Path('answer.txt').read_bytes() != b'42')\n",
+            encoding="ascii",
+        )
+        command = "python3 -I -S check.py"
+        job = json.loads(
+            cli(
+                "--bg",
+                "--script",
+                repair,
+                "--verify-command",
+                command,
+                "--fix-attempts",
+                "1",
+                "--tools",
+                "Read,Edit,Bash",
+                "--allowed-tools",
+                f"Edit(/answer.txt),Bash({command})",
+                "--permission-mode",
+                "dontAsk",
+                "/verify --fix",
+            )
+        )
+        events = cli("attach", job["session_id"], "--output-format", "stream-json")
+        result = json.loads(events.splitlines()[-1])
+        verify(result["type"] == "result" and not result["is_error"], result)
+        verify(
+            [attempt["exit_code"] for attempt in result["verification"]["attempts"]] == [1, 0],
+            result,
+        )
+        verify(sample.read_bytes() == b"42", "Incorrect repair")
+        print(
+            "Background verification: measured failure, exact edit and passing rerun OK", flush=True
+        )
     print(
         "Isolated zipapp: offline run, edit, backend switch, rewind, schema and worker OK",
         flush=True,
@@ -328,6 +377,18 @@ def uv_smoke(src, base, version):
     verify(key not in status, "uv auth output disclosed credential")
     check = json.loads(status)
     verify(check["configured"] and check["source"] == ".env", "uv .env detection failed")
+    choices = uv("run", "--locked", "kiso", "setup", "--output-format", "json")
+    verify(
+        key not in choices
+        and any(
+            x["name"] == "openai" and x["source"] == ".env" for x in json.loads(choices)["backends"]
+        ),
+        "Setup did not identify the private key source",
+    )
+    verify_release_bench = json.loads(
+        uv("run", "--locked", "kiso", "bench", "--output-format", "json")
+    )
+    verify(verify_release_bench["targets"][0]["pass_rate"] == 1, "uv benchmark failed")
     print("Offline uv lock, sync, run and .env auth OK", flush=True)
 
 

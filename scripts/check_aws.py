@@ -13,6 +13,7 @@ from botocore.awsrequest import AWSRequest
 from botocore.credentials import Credentials
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from kiso import __version__
 from kiso.aws_auth import sign
 from kiso.config import Config
 from kiso.providers.cloud import HostedMessages
@@ -51,7 +52,10 @@ def check(directory):
                             Request("test", [Message("user", "こんにちは")])
                         )
                         headers.update(
-                            {"Content-Type": "application/json", "User-Agent": "Kiso-Code/0.1"}
+                            {
+                                "Content-Type": "application/json",
+                                "User-Agent": f"Kiso-Code/{__version__}",
+                            }
                         )
                         body = dumps(payload).encode()
                         expected = AWSRequest(method="POST", url=url, data=body, headers=headers)

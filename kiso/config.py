@@ -348,6 +348,8 @@ class Config:
                         "voiceCommand",
                         "autoMode",
                         "autoClassifier",
+                        "verifyCommand",
+                        "routing",
                         *POLICY_KEYS,
                     ):
                         extra.pop(key, None)

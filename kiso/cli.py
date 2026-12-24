@@ -20,6 +20,8 @@ from .permissions import Policy
 from .util import KisoError, dumps, load_json, number, split_list, terminal
 
 COMMANDS = {
+    "bench",
+    "setup",
     "doctor",
     "auth",
     "sessions",
@@ -99,6 +101,42 @@ def parser():
     )
     add("--model", "-m", help="Model ID, profile or backend:model")
     add(
+        "--tuning",
+        choices=("auto", "compact", "off"),
+        default="auto",
+        help="Adapt tool descriptions and instructions to the active model",
+    )
+    add(
+        "--bench-runs",
+        type=int,
+        default=1,
+        help="Iterations of the isolated coding probes (1 to 10)",
+    )
+    add(
+        "--bench-guided",
+        action="store_true",
+        help="Require Read and, for editing tasks, Edit in the benchmark",
+    )
+    add(
+        "--allow-remote-bench",
+        action="store_true",
+        help="Permit benchmark requests to external endpoints",
+    )
+    add(
+        "--auto-route",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Select a configured model for each task, using local rules",
+    )
+    for task in ("research", "implementation", "review"):
+        add(f"--{task}-model", metavar="TARGET", help=f"Profile or backend:model for {task}")
+    add(
+        "--history-policy",
+        choices=("ask", "deny", "allow"),
+        default="ask",
+        help="Require approval before transferring conversation history to another provider",
+    )
+    add(
         "--literal-model",
         action="store_true",
         help="Treat --model as an exact ID on --backend or the resumed endpoint",
@@ -118,6 +156,17 @@ def parser():
         help="Additional planning instructions, applied only in plan mode",
     )
     add("--no-stream", action="store_true", help="Request a complete JSON response")
+    add(
+        "--verify",
+        action="store_true",
+        help="Check the project after the answer, repairing failed tests",
+    )
+    add(
+        "--verify-command",
+        metavar="COMMAND",
+        help="Verify with this exact shell command under normal permissions",
+    )
+    add("--fix-attempts", type=int, default=2, help="Maximum verification repair attempts (0 to 5)")
     add(
         "--tool-format",
         choices=["native", "hermes", "json", "qwen", "schema"],
@@ -505,8 +554,16 @@ def make_options(c, ns, interactive=False):
     if ns.fork_session and not ns.latest and ns.resume is None and not ns.from_pr:
         raise KisoError("--fork-session requires --continue or --resume")
     effort = ns.effort or c.data.get("effortLevel")
+    from .routing import settings as routing_settings
+
     return Options(
+        routing=routing_settings(c, ns),
+        tuning=ns.tuning,
+        history_policy=ns.history_policy,
         required_tools=split_list(ns.require_tools),
+        verify=ns.verify,
+        verify_command=ns.verify_command,
+        fix_attempts=number(ns.fix_attempts, "fix attempts", integer=True, maximum=5),
         repeat_error_limit=number(
             c.data.get("repeatErrorLimit", 3), "repeatErrorLimit", integer=True
         ),

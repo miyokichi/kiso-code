@@ -65,10 +65,36 @@ class Client(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any(isinstance(m, StreamEvent) for m in messages))
         self.assertIsInstance(messages[-1], ResultMessage)
         self.assertFalse(messages[-1].is_error)
+        self.assertIsNone(messages[-1].verification)
         assistant = next(m for m in messages if isinstance(m, AssistantMessage))
         self.assertIsInstance(assistant.content[0], TextBlock)
         self.assertEqual(assistant.content[0].text, messages[-1].result)
         self.assertIsNotNone(assistant.message_id)
+
+    @unittest.skipUnless(os.name == "posix", "requires a POSIX shell")
+    async def test_typed_verification_result(self):
+        self.options.tools = ["Bash"]
+        self.options.permission_mode = "dontAsk"
+        self.options.allowed_tools = ["Bash(python3 -BS check.py)"]
+        self.options.extra_args = {"verify-command": "python3 -BS check.py", "fix-attempts": 0}
+        async with ClaudeSDKClient(self.options) as client:
+            for code in (1, 0):
+                (self.cwd / "check.py").write_text(f"raise SystemExit({code})")
+                await client.query("/verify")
+                events = [msg async for msg in client.receive_response()]
+                result = events[-1]
+                self.assertIsInstance(result, ResultMessage)
+                self.assertEqual(result.num_turns, 0)
+                self.assertEqual(result.is_error, code != 0, result.result)
+                self.assertEqual(result.model, "kiso:verification")
+                self.assertFalse(result.model_usage)
+                if not code:
+                    report = next(m for m in events if isinstance(m, AssistantMessage))
+                    self.assertEqual(report.model, "kiso:verification")
+                    self.assertIsNotNone(report.message_id)
+                    self.assertIsNone(report.usage)
+                self.assertEqual(result.verification["exit_code"], code)
+                self.assertEqual(result.verification["attempts"][0]["exit_code"], code)
 
     async def test_multi_turn_and_history(self):
         async with ClaudeSDKClient(self.options) as client:

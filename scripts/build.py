@@ -31,6 +31,7 @@ FILES = {
     "SECURITY.md",
     ".gitignore",
     ".env.example",
+    ".github/workflows/ci.yml",
 }
 INCLUDE = {
     "kiso": {".py"},

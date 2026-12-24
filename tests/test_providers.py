@@ -278,6 +278,66 @@ class LocalHTTP(unittest.TestCase):
     def setUp(self):
         self.server.requests = []
 
+    def test_bench_uses_real_http_adapters_and_detects_incomplete_edits(self):
+        from kiso.bench import cases, trial
+
+        case = cases(0)[2]
+        for backend in ("openai", "ollama"):
+            route = Route(backend, "local", base=self.base, prices=[2, 4], stream=False, retries=0)
+            for value, expected in (("2000", "passed"), ("2001", "wrong_result")):
+                self.server.response = []
+                self.server.requests = []
+                for i, (tool, args) in enumerate(
+                    (
+                        ("Read", {"file_path": "policy.txt"}),
+                        ("Read", {"file_path": "client.ini"}),
+                        (
+                            "Edit",
+                            {"file_path": "client.ini", "old_string": "1500", "new_string": value},
+                        ),
+                        (None, {}),
+                    )
+                ):
+                    message = {"role": "assistant", "content": "done" if not tool else ""}
+                    if tool:
+                        message["tool_calls"] = [
+                            {
+                                "id": "read" + str(i),
+                                "type": "function",
+                                "function": {
+                                    "name": tool,
+                                    "arguments": args if backend == "ollama" else dumps(args),
+                                },
+                            }
+                        ]
+                    obj = (
+                        {
+                            "message": message,
+                            "done": True,
+                            "prompt_eval_count": 25,
+                            "eval_count": 10,
+                        }
+                        if backend == "ollama"
+                        else {
+                            "choices": [
+                                {
+                                    "message": message,
+                                    "finish_reason": "tool_calls" if tool else "stop",
+                                }
+                            ],
+                            "usage": {"prompt_tokens": 25, "completion_tokens": 10},
+                        }
+                    )
+                    self.server.response.append((200, "application/json", dumps(obj).encode()))
+                report = trial(route, case, cap=1)
+                self.assertEqual(report["status"], expected, report)
+                self.assertAlmostEqual(report["cost_usd"], 0.00036)
+                self.assertEqual(len(self.server.requests), 4)
+                for _, _, request in self.server.requests:
+                    self.assertEqual(
+                        {t["function"]["name"] for t in request["tools"]}, {"Read", "Edit"}
+                    )
+
     def test_dotenv_headers_are_scoped_to_the_requested_provider(self):
         from kiso.providers.discovery import list_models
 

@@ -1,4 +1,5 @@
 include .gitignore uv.lock CHANGELOG.md SECURITY.md
+include .github/workflows/ci.yml
 recursive-include tests *.py
 recursive-include docs *.md *.json *.png
 recursive-include scripts *.py *.mjs

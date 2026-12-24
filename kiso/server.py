@@ -13,9 +13,19 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from .commands import ALIASES, info_command, run_recipe, show_diff
+from .commands import (
+    ALIASES,
+    command_catalog,
+    file_candidates,
+    info_command,
+    run_recipe,
+    show_diff,
+    work_items,
+)
+from .continuity import notes, pins
 from .files import MAX_MEDIA
 from .providers.discovery import list_models
+from .setup import candidates
 from .types import Media, Message
 from .util import KisoError, clip, dumps, redact, uid
 
@@ -40,11 +50,25 @@ INFO = {
     "pr",
     "artifacts",
 }
-REVIEWS = {"review", "ultrareview", "deep-research", "security-review"}
+REVIEWS = {"review", "ultrareview", "deep-research", "security-review", "verify"}
 COMMANDS = (
     INFO
     | REVIEWS
-    | {"compact", "btw", "recap", "diff", "undo", "help", "model", "mode", "plan", "rewind"}
+    | {
+        "compact",
+        "btw",
+        "recap",
+        "diff",
+        "undo",
+        "help",
+        "model",
+        "mode",
+        "plan",
+        "rewind",
+        "pin",
+        "pins",
+        "unpin",
+    }
 )
 
 
@@ -89,7 +113,13 @@ def panel_event(event):
         for block in event["message"]["content"]:
             t = block.get("type")
             if t == "text":
-                content.append({"type": t, "text": clip(block["text"], 100000)})
+                text = event.get("display_text") if kind == "user" else None
+                content.append(
+                    {
+                        "type": t,
+                        "text": clip(text if isinstance(text, str) else block["text"], 100000),
+                    }
+                )
             elif t == "tool_use":
                 content.append(
                     {
@@ -126,6 +156,30 @@ def panel_event(event):
         diff = event.get("details", {}).get("diff")
         if diff:
             return {"type": kind, "details": {"diff": clip(diff, 30000)}}
+        return {k: event[k] for k in ("type", "tool_name", "status", "duration_ms") if k in event}
+    elif kind == "system" and event.get("subtype") in {
+        "model_switch",
+        "model_fallback",
+        "verification",
+        "compact_boundary",
+    }:
+        return {
+            k: event[k]
+            for k in (
+                "type",
+                "subtype",
+                "model",
+                "from",
+                "phase",
+                "task",
+                "status",
+                "summary",
+                "attempt",
+                "duration_ms",
+                "exit_code",
+            )
+            if k in event
+        }
     elif kind == "system" and event.get("subtype") in ("local_command_output", "warning"):
         return {
             "type": "system",
@@ -146,11 +200,25 @@ class Control:
         self.deltas = collections.deque(maxlen=1500)
         self.lock = threading.Condition()
         self.busy = False
+        self.started = 0
         self.pending = {}
         self.thread = None
         self.closing = False
         self.catalog = None
         self.listing = False
+        self.choices = list(
+            dict.fromkeys(
+                [
+                    *agent.config.selectable(),
+                    *(
+                        r["name"]
+                        for r in candidates(agent.config)
+                        if (r["configured"] or r["name"] in {"ollama", "demo"})
+                        and r["state"] != "unavailable"
+                    ),
+                ]
+            )
+        )
         agent._emit = self.record
         agent.approve = self.approve
         agent.ask = self.ask
@@ -159,9 +227,13 @@ class Control:
     def history(self):
         for row in self.agent.store.log(self.agent.sid)[-100:]:
             msg = Message.decode(json.loads(row["data"]))
-            if msg.role == "assistant" or row["kind"] in ("user", "retained"):
+            if row["kind"] == "verification_result":
+                self.output(msg.text)
+            elif msg.role == "assistant" or row["kind"] in ("user", "retained"):
                 public = msg.public()
-                self.record({"type": public["role"], "message": public})
+                self.record(
+                    {"type": public["role"], "message": public, "display_text": msg.display_text}
+                )
             elif row["kind"] == "summary":
                 self.output(msg.text)
 
@@ -199,6 +271,8 @@ class Control:
         a = self.agent
         with self.lock:
             route = a.engine.route
+            current = a.engine.temporary or route
+            meta = a.store.info(a.sid)["meta"]
             return {
                 "session_id": a.sid,
                 "project": a.policy.cwd.name or "/",
@@ -209,9 +283,31 @@ class Control:
                 "server": urllib.parse.urlsplit(route.base).netloc.rpartition("@")[-1]
                 or route.backend,
                 "name": a.store.info(a.sid)["name"],
-                "profiles": a.config.selectable(),
+                "profiles": self.choices,
+                "active_model": current.name,
+                "active_server": urllib.parse.urlsplit(current.base).netloc.rpartition("@")[-1]
+                or current.backend,
+                "auth_source": a.config.auth_source(route),
+                "history_policy": a.options.history_policy,
+                "routing": bool(a.options.routing),
+                "context_window": current.window,
+                "pins": pins(a),
+                "verification": meta.get("verification"),
+                "changes_count": a.store.rows(
+                    "SELECT count(DISTINCT x.path) AS n FROM changes x JOIN checkpoints c "
+                    "ON c.idx=x.checkpoint WHERE c.sid=? AND x.undone=0",
+                    a.sid,
+                )[0]["n"]
+                if not self.busy
+                else None,
+                "verify_command": a.options.verify_command or a.config.data.get("verifyCommand"),
+                "fix_attempts": a.options.fix_attempts,
+                "jobs": work_items(a)[-20:],
+                "budget": a.options.max_budget,
+                "slash": not a.options.disable_slash,
                 "mode": a.policy.mode,
                 "busy": self.busy,
+                "elapsed_ms": int((time.monotonic() - self.started) * 1000) if self.busy else 0,
                 "pending": [
                     data["request"] for data in self.pending.values() if "answer" not in data
                 ],
@@ -267,6 +363,8 @@ class Control:
         name, _, raw = prompt[1:].partition(" ")
         raw = raw.strip()
         name = ALIASES.get(name, name)
+        if name in {"pin", "pins", "unpin"}:
+            return notes(a, name, raw)
         if name in REVIEWS:
             run_recipe(a, name, raw)
             return
@@ -289,7 +387,7 @@ class Control:
             return show_diff(a, raw, enforce_policy=True)
         if name == "model":
             if raw:
-                if raw not in a.config.data.get("profiles", {}):
+                if raw not in self.choices:
                     raise KisoError("Select a configured profile")
                 a.switch_model(backend=raw)
             return a.engine.route.name
@@ -406,6 +504,23 @@ class Control:
                 self.lock.notify_all()
             elif self.busy:
                 raise KisoError("Session is busy")
+            elif path == "/api/check-command":
+                from .verification import command_for
+
+                return {"command": command_for(self.agent)}
+            elif path == "/api/changes":
+                if obj.get("scope") == "git":
+                    return {
+                        "patch": clip(show_diff(self.agent, "git", enforce_policy=True), 100000)
+                    }
+                return self.agent.diff()
+            elif path == "/api/complete":
+                prefix = obj.get("prefix", "")
+                if not isinstance(prefix, str) or len(prefix) > 512:
+                    raise KisoError("Invalid completion prefix")
+                if prefix.startswith("@"):
+                    return {"paths": file_candidates(self.agent, prefix)[:80]}
+                return {"commands": command_catalog(self.agent, COMMANDS)}
             elif path in ("/api/query", "/api/model", "/api/select-model"):
                 model_id = None
                 media = []
@@ -423,7 +538,7 @@ class Control:
                     prompt = "/model"
                 elif path == "/api/model":
                     name = obj["profile"]
-                    if name not in self.agent.config.data.get("profiles", {}):
+                    if name not in self.choices:
                         raise KisoError("Select a configured profile")
                     prompt = "/model " + name
                 else:
@@ -443,6 +558,7 @@ class Control:
                     and prompt.strip().startswith("/")
                 ):
                     raise KisoError("画像を添付する場合は通常のメッセージを送信してください。")
+                self.started = time.monotonic()
                 self.busy = True
                 self.agent.cancel.clear()
                 self.thread = threading.Thread(
@@ -454,8 +570,13 @@ class Control:
             elif path == "/api/mode":
                 if obj["mode"] not in MODES:
                     raise KisoError("Unsupported control-panel permission mode")
-                self.agent.change_mode(obj["mode"])
-                self.record({"type": "change"})
+                self.started = time.monotonic()
+                self.busy = True
+                try:
+                    self.agent.change_mode(obj["mode"])
+                finally:
+                    self.busy = False
+                    self.record({"type": "change"})
             else:
                 raise KisoError("Unknown command")
             return {"ok": True}
