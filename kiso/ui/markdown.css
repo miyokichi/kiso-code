@@ -1,0 +1,93 @@
+/* The same type and spacing for answers and document previews. */
+.markdown, .assistant .body.markdown {
+  white-space:normal; overflow-wrap:anywhere; line-height:1.85; min-width:0;
+}
+.markdown > :first-child, .markdown blockquote > :first-child { margin-top:0 }
+.markdown > :last-child, .markdown blockquote > :last-child { margin-bottom:0 }
+.markdown :is(h1,h2,h3,h4,h5,h6) {
+  margin:1.5em 0 .5em; font-weight:700; line-height:1.52; letter-spacing:-.015em;
+  scroll-margin-top:20px; text-wrap:pretty;
+}
+.markdown h1 { font-size:1.65em; border-bottom:1px solid var(--line); padding-bottom:.4em }
+.markdown h2 { font-size:1.32em }
+.markdown h3 { font-size:1.13em }
+.markdown h4 { font-size:1.02em }
+.markdown h5, .markdown h6 { font-size:.93em; color:var(--muted) }
+.markdown :is(p,ul,ol) { margin:.66em 0 }
+.markdown strong { font-weight:700 }
+.markdown del { color:var(--muted) }
+.markdown a, .md-link {
+  color:var(--green); text-decoration:underline; text-underline-offset:.22em;
+  text-decoration-thickness:1px; text-decoration-color:color-mix(in srgb,currentColor 62%,transparent);
+}
+.md-link { border:none; font:inherit; padding:0; display:inline; background:transparent; text-align:left }
+.markdown a:hover, .md-link:hover { text-decoration-thickness:2px }
+.markdown ul, .markdown ol { padding-inline-start:1.65em }
+.markdown li { margin:.25em 0; padding-inline-start:.2em }
+.markdown li::marker { color:var(--green); font-weight:600 }
+.markdown li > :is(ol,ul,p) { margin:.3em 0 }
+.markdown li.md-task { list-style:none; position:relative }
+.md-task input { position:absolute; width:1.06em; height:1.06em; margin:0; top:.45em; left:-1.37em; accent-color:var(--green) }
+.markdown blockquote {
+  margin:1em 0; color:var(--ink); padding:.7em 1.05em; border-inline-start:3px solid var(--green);
+  background:var(--soft); border-radius:0 9px 9px 0;
+}
+.markdown hr { border:0; border-top:1px solid var(--line); margin:1.55em 0 }
+.markdown code { font: .91em/1.6 var(--mono); white-space:pre-wrap; padding:2px 5px; border-radius:5px; background:var(--soft) }
+.md-media { color:var(--muted); font-size:.93em }
+.md-image { display:block; max-width:100%; height:auto; max-height:55vh; object-fit:contain; margin-block:8px; border-radius:9px }
+.md-raw { white-space:pre-wrap; padding:12px; background:var(--soft); color:var(--ink); border-radius:9px; tab-size:4 }
+.md-grid { margin:1em 0; min-width:0; max-width:100%; font-size:.94em }
+.md-scroll { border:1px solid var(--line); border-radius:11px; overflow:auto; overscroll-behavior-inline:contain }
+.md-scroll:focus-visible { outline-offset:1px }
+.md-scroll table {
+  border-collapse:separate; border-spacing:0; min-width:100%; line-height:1.65; text-align:left;
+  font-variant-numeric:tabular-nums; background:var(--paper);
+}
+.md-scroll :is(th,td) {
+  padding:9px 14px; border-bottom:1px solid var(--line); vertical-align:top; min-width:5.5em;
+  max-width:36em; word-break:normal; overflow-wrap:anywhere;
+}
+.md-scroll th { color:var(--ink); background:var(--soft); font-weight:650; text-align:left }
+.md-scroll tbody tr:last-child td { border-bottom:0 }
+.md-scroll tbody tr:hover { background:var(--bg) }
+.md-scroll .align-right { text-align:right }
+.md-scroll .align-center { text-align:center }
+.md-table-actions, .md-actions {
+  display:flex; gap:5px; flex-wrap:wrap; align-items:center; margin:5px 0; color:var(--muted);
+}
+.md-actions { margin-top:12px; gap:8px }
+:is(.md-table-actions,.md-actions) button {
+  background:transparent; color:var(--muted); padding:5px 8px; font-size:12px; font-weight:500;
+  border:1px solid transparent; border-radius:7px;
+}
+.md-actions button:first-child { padding-left:0 }
+:is(.md-table-actions,.md-actions) button:hover { color:var(--green); background:var(--soft); border-color:var(--line) }
+:is(.md-table-actions,.md-actions) svg { width:15px; height:15px }
+.md-table-actions small { font-size:11px; padding-left:3px }
+.markdown .snippet pre { max-height:60vh; font-size:13px; padding:14px 16px; color:#e2eae6; overflow:auto }
+.snippet .row span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.snippet .row button { flex:none; padding:6px 10px; border-radius:7px; font-size:12px }
+.tok-comment { color:#a8bcb3; font-style:italic }
+.tok-string { color:#b3e7a9 }
+.tok-number { color:#ffc985 }
+.tok-keyword { color:#93c4ff }
+.tok-call { color:#d8b7ff }
+.tok-del { color:#ff9eae }
+.md-figure { overflow:auto; padding:15px 12px; background:var(--paper); color:var(--ink); text-align:center }
+.md-figure svg { display:block; width:var(--diagram-width,auto); height:auto; max-width:100%; margin-inline:auto; stroke:none; fill:currentColor }
+.md-figure svg text { font:14px system-ui,sans-serif }
+.md-figure svg .edge { fill:none; stroke:var(--muted); stroke-width:1.6 }
+.md-figure svg .edge-label { font-size:12px; fill:var(--muted) }
+.md-figure svg .node { fill:var(--soft); stroke:var(--green); stroke-width:1.35 }
+.markdown .md-diagram { border:1px solid var(--line) }
+.markdown math { font-size:1.1em; max-width:100%; vertical-align:middle }
+.markdown math[display="block"] { display:block math; overflow-x:auto; margin:.75em 0; padding:.6em .1em; font-size:1.26em }
+@media (max-width:620px) {
+  .markdown h1 { font-size:1.42em }
+  .markdown h2 { font-size:1.23em }
+  .md-scroll :is(th,td) { padding:8px 10px; min-width:5em }
+  .md-actions, .md-table-actions { gap:2px }
+  :is(.md-table-actions,.md-actions) button { min-height:34px; font-size:12px; padding-inline:7px }
+  .markdown .snippet pre { font-size:12px; padding:10px 12px }
+}

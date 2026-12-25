@@ -1,32 +1,39 @@
 # Kiso Code
 
-**Python 3.11 以降の標準ライブラリで動く、モデルを交換できるコーディングエージェント。**
-ターミナル、パイプ、Python、ローカルのブラウザ画面から同じエージェントを操作できます。Claude Code の公開ドキュメントを調べ、コードの読み書き、確認、ツール実行、履歴管理、拡張の仕組みを独自に実装しました。
+**ブラウザで、文書の下書き、表の集計、コードの読み書きができるローカルアシスタントです。** OpenAI、Anthropic、Gemini、Ollama、互換 API などの接続先を切り替えられます。Python 3.11 以降の標準ライブラリで動きます。
 
-Anthropic の公式製品ではありません。Claude Code 本体、公式 SDK、アカウントへのログインは不要です。非公開の内部実装やクラウドサービスを含む完全な互換性はありません。[公開仕様との対応表](docs/COMPATIBILITY.md)で、実装範囲と相違点を確認できます。
+[業務スキルと資料の使い方](docs/WORKSPACE.md) · [画面と操作](docs/WORKFLOWS.md) · [モデル設定](docs/MODELS.md) · [変更履歴](CHANGELOG.md)
 
-[画面と操作のガイド](docs/WORKFLOWS.md) · [コマンドを検索](docs/COMMANDS.md) · [モデル設定](docs/MODELS.md) · [変更履歴](CHANGELOG.md)
+![Kiso Code のブラウザ版。資料を添付したり、議事録・メール作成・資料の要約を選んだりできる初期画面](docs/assets/panel.png)
 
-**0.3.0 の新機能**　[ファイルや関数を検索して必要な行だけを添付](docs/NAVIGATION.md)できます。ブラウザは「コード」、全画面端末は F5 から開きます。`/search 検索語` で以前の会話を探し、`/undo-file パス` で特定のファイルだけを戻せます。
+## 0.4.0 で使えるようになったこと
 
-テスト失敗時の修正と再検証には [`/verify --fix`](docs/WORKFLOWS.md#テストを起点に修正する)、調査・実装・レビューごとのモデル選択には [`--auto-route`](docs/WORKFLOWS.md#依頼ごとにモデルを選ぶ)、同じ課題での性能比較には [`kiso bench`](docs/WORKFLOWS.md#同じ課題で比較する) を使えます。
+| 目的 | 画面での操作 |
+| --- | --- |
+| 会議メモをまとめる | **議事録** を選び、メモを貼り付けるか、文字起こしを添付。決定事項と担当・期限を表で整理 |
+| 文章を作る | **業務スキル** から返信、校正、翻訳、提案書、引き継ぎなど [20 種類](docs/WORKSPACE.md#業務スキル一覧) を選択 |
+| Markdown を読む | **資料** からファイルを開くか、文章を貼り付けてプレビュー。回答の表・リスト・引用・コードも生成中から表示 |
+| 明細を集計する | **資料** で Excel・CSV・TSV を開き、数値列と分類を選択。集計結果だけをモデルに渡すことも可能 |
+| そのまま使う | **本文をコピー** で記号を除いて転記。**文書で開く** から編集して Word・Markdown に保存。表は Excel・CSV に保存 |
 
-![会話、変更、検証をまとめた Kiso Code の操作画面](docs/assets/panel.png)
+資料のプレビュー、編集、集計、書き出しはモデルも API キーも不要です。AI に依頼を送ると、添付と会話履歴が選択中の接続先に渡ります。業務スキルは下書きを返します。メールの送信や予定の登録はしません。
 
-## uv で使う
+## ブラウザで始める
 
-[uv](https://docs.astral.sh/uv/getting-started/installation/) を用意し、リポジトリのルートで実行します。ソース ZIP を展開した場合は `cd kiso-code` から始めます。
+ソースを展開したフォルダで [Kiso.pyw](Kiso.pyw) を Python 3.11 以降で開きます。Windows で `.pyw` が Python に関連付けられていれば、ダブルクリックで起動できます。
+
+[uv](https://docs.astral.sh/uv/getting-started/installation/) を使う場合は次の手順です。すでにソースがある場合はフォルダを開き、最後の 2 行を実行します。
 
 ```sh
 git clone https://github.com/miyokichi/kiso-code.git
 cd kiso-code
 uv sync --locked
-uv run kiso --version
-uv run kiso map LocalAdapter.complete
-uv run kiso --bare --demo --no-session-persistence -p 'ファイルを一覧にして'
+uv run kiso --desktop
 ```
 
-初回は uv が `.venv` を作成し、必要に応じて Python とビルド用の setuptools を取得します。仮想環境の手動有効化は不要です。上のデモは API キーなしで動きます。
+通常の対話環境なら `uv run kiso` だけでもブラウザが開きます。自動で開けない場合は表示されたローカル URL を同じ PC のブラウザで開いてください。URL は共有しないでください。終了はサイドバーの **Kiso を終了** です。タブを閉じるだけではサーバーが動き続けます。
+
+まずは **資料 → 記入例 → 表示する** で表の表示や Word 保存を試せます。初回起動時には uv が必要に応じて Python とビルド用の setuptools を用意します。実行時の追加 Python パッケージは 0 件です。Markdown の解析には同梱の [Marked](kiso/ui/MARKED-LICENSE.txt) を使用し、CDN や Node.js のインストールは不要です。
 
 ### API キーを .env に書く
 
@@ -44,26 +51,15 @@ ANTHROPIC_API_KEY=
 GEMINI_API_KEY=
 ```
 
-キーを書いたら、`uv run kiso setup` で使いたい接続先を選んでください。候補の一覧表示には通信せず、キーの値も表示しません。番号を選ぶとユーザー設定に保存します。Enter だけなら変更しません。
+保存したら Kiso を起動し直し、左の **接続先** でモデルを選んでください。狭い画面では左上のボタンでサイドバーを開けます。接続先が Ollama になっている場合も、ここで `openai`、`anthropic`、`gemini` などを選べます。既定の接続先を保存するには `uv run kiso setup` を使います。
 
-| 使いたい画面 | 起動コマンド | 最初の操作 |
-| --- | --- | --- |
-| ブラウザ | `uv run kiso --desktop` | 表示されたローカル URL を開き、上の「コマンド」を選ぶ |
-| 全画面の端末 | `uv run kiso --tui fullscreen` | F2 でスキルを検索、F3 で差分、F4 で検証 |
-| 通常の端末 | `uv run kiso` | `/help` でコマンドを検索、`/model` でモデルを変更 |
-
-画面だけ試すときは `uv run kiso --demo --desktop` が使えます。デモの回答は固定です。
-
-毎回接続先を指定することもできます。OpenAI の例では、1 行目はキーを表示せず、通信せずに読み込み元を確認します。`"configured": true` と `"source": ".env"` が表示されたら、2 行目で対話を始められます。実際のモデルへの依頼には料金が発生する場合があります。
+実際のモデルへの依頼には料金が発生する場合があります。次は OpenAI を指定して起動する例です。
 
 ```sh
-uv run kiso auth status --backend openai
-uv run kiso --backend openai
+uv run kiso --desktop --backend openai
 ```
 
-`--backend anthropic`、`--backend gemini` でも同じ手順です。対話中は `/model responses:gpt-5` のように切り替えられます。
-
-**キーは手元の `.env` にだけ保存し、Git に追加しないでください。** Kiso が直接読み取るので `source .env` や uv 側の `--env-file` は不要です。すでに設定された環境変数が優先されます。別のプロジェクトを開くときは、たとえば `uv run kiso --cwd ../my-app --env-file .env --backend openai` で起動元のファイルを指定できます。[ファイルの選択と優先順位](docs/MODELS.md#env-からの認証)
+**キーは手元の `.env` にだけ保存し、Git に追加しないでください。** Kiso が直接読み取るので `source .env` や uv 側の `--env-file` は不要です。すでに設定された環境変数が優先されます。別のプロジェクトを開くときは、たとえば `uv run kiso --desktop --cwd ../my-app --env-file .env --backend openai` で起動元のファイルを指定できます。[ファイルの選択と優先順位](docs/MODELS.md#env-からの認証)
 
 以降の `kiso` は `uv run kiso` に置き換えてください。ほかのディレクトリから直接使いたい場合は `uv tool install .` でインストールできます。
 
@@ -82,7 +78,7 @@ python3 kiso.pyz --bare --demo -p --no-session-persistence 'ファイルを一�
 ソースから `python3 -m kiso` でも実行できます。ビルド済み wheel をインストールする場合は次の手順です。
 
 ```sh
-python3 -m pip install --no-index --no-deps ./kiso_code-0.3.0-py3-none-any.whl
+python3 -m pip install --no-index --no-deps ./kiso_code-0.4.0-py3-none-any.whl
 kiso doctor
 ```
 
@@ -183,15 +179,18 @@ kiso --continue --fork-session --name experiment --backend local --settings exam
 
 ## 使い方
 
+Kiso は Claude Code の公開ドキュメントを参考に独自実装しています。Anthropic の公式製品ではありません。非公開の実装やクラウド機能を含む互換範囲は[対応表](docs/COMPATIBILITY.md)で確認できます。既存の自動化、Python SDK、パイプ入力も利用できます。[コマンド一覧](docs/COMMANDS.md)
+
+
 | やりたいこと | 操作例 |
 | --- | --- |
-| 対話する | `kiso`、`/help`、`/status`、`/exit` |
+| 対話する | ブラウザで `kiso --desktop`。以前の対話環境を明示する場合は `kiso run` |
 | 調査だけ行う | `kiso --permission-mode plan` または `/plan 移行手順を調べて` |
 | ファイルを渡す | `@src/main.py`、`@"space name.txt"` |
 | シェルを明示的に実行する | `!git status --short`。通常の許可判定を通ります |
 | テストを実行する | `/verify` で終了コードを確認、`/verify --fix` で失敗したときに最大 2 回の修正と再実行 |
 | 実装の前提を保持する | `/pin Python 3.11 で動作させる`、`/pins`、`/unpin 1` |
-| 組み込み 27 種と追加済みスキルを探す | `kiso skills テスト`、`/diagnose`、`/test-gen`、`/refactor`、`/pr-draft` |
+| 組み込み 47 種と追加済みスキルを探す | 「業務スキル」、Ctrl+K、`/minutes`、`/summary`、`/review`、`/diagnose` |
 | 用途別にモデルを使う | [自動振り分けとベンチマーク](docs/WORKFLOWS.md#依頼ごとにモデルを選ぶ) |
 | 変更を確認する | `/diff`、`/diff session`、`/review --session`、`/review --base main`、`/ultrareview` |
 | PR のコメントと CI を調べる | `/pr-comments`、`kiso pr-comments`、[CodeHost の設定と承認](docs/GUIDE.md#pr-のコメントと-ci) |
@@ -210,7 +209,7 @@ kiso --continue --fork-session --name experiment --backend local --settings exam
 
 ### ブラウザから操作する
 
-`kiso --desktop --demo --bare --port 0` でローカル限定の画面を起動できます。表示された秘密の URL は手元だけで使い、終了時は起動した端末で Ctrl+C を押してください。モデルの切り替え、差分の確認、承認、質問への回答、取り消しに対応します。画像対応のモデルを使う場合は、スクリーンショットの貼り付けやドロップもできます。画像は会話履歴に含まれます。
+`kiso --desktop --demo` は固定応答でモデルを使わずに試すための起動方法です。`--bare` を指定すると組み込みスキルが読み込まれません。資料の表示や集計は使えます。[業務スキルと資料](docs/WORKSPACE.md)を参照してください。
 
 Ctrl+K または ⌘K でコマンドやスキルを検索できます。「変更」では会話内と Git の差分を切り替え、「検証」ではテスト実行と失敗時の修正を選べます。詳しくは[画面の使い方](docs/WORKFLOWS.md#ブラウザ)を参照してください。
 

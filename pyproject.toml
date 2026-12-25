@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kiso-code"
-version = "0.3.0"
-description = "Model-independent terminal coding agent and Python harness"
+version = "0.4.0"
+description = "Local browser assistant for documents, everyday work and coding with swappable models"
 requires-python = ">=3.11"
 readme = "README.md"
 dependencies = []
@@ -15,6 +15,9 @@ kiso = "kiso.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["kiso*"]
+
+[tool.setuptools.package-data]
+kiso = ["ui/*.js", "ui/*.css", "ui/*.html", "ui/MARKED-LICENSE.txt"]
 
 [tool.ruff]
 line-length = 100

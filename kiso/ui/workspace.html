@@ -1,0 +1,67 @@
+<dialog id="workDialog" aria-labelledby="workTitle">
+  <div class="row">
+    <h2 id="workTitle">業務スキル</h2>
+    <button id="workClose" aria-label="業務スキルを閉じる" class="icon"><svg><use href="#close"/></svg></button>
+  </div>
+  <p class="hint">作りたいものを選び、メモや資料を添えてください。下書きはこの画面で確認できます。</p>
+  <input id="workSearch" type="search" autocomplete="off" maxlength="100" aria-label="業務スキルを検索" placeholder="例　会議、メール、見積もり">
+  <div id="workTabs" aria-label="業務スキルの分類" role="group"></div>
+  <div id="workMatches" class="hint" role="status"></div>
+  <div id="workList"></div>
+</dialog>
+
+<dialog id="documentDialog" aria-labelledby="documentTitle">
+  <div class="row doc-top">
+    <div><h2 id="documentTitle">資料を開く</h2><small id="docStatus" role="status"></small></div>
+    <button class="icon" id="docClose" aria-label="資料を閉じる"><svg><use href="#close"/></svg></button>
+  </div>
+  <div id="docStart">
+    <button id="chooseDocument" type="button"><svg><use href="#folder"/></svg>ファイルを選択・ドロップ</button>
+    <p class="hint">Markdown・テキスト・CSV・TSV・Word（.docx）・Excel（.xlsx）・PowerPoint（.pptx）</p>
+    <p class="hint">1件 5 MiB・抽出した本文 10 万文字まで。ローカルで読み込みます。</p>
+    <div class="row">
+      <label for="pasteMarkdown">Markdown を貼り付ける</label>
+      <button id="sampleMarkdown" type="button">記入例</button>
+    </div>
+    <textarea id="pasteMarkdown" rows="8" aria-label="Markdown の本文" placeholder="# 会議メモ&#10;&#10;- [ ] 来週の予定を確認"></textarea>
+    <div class="actions"><button id="browseProject">作業フォルダから探す</button><div class="spacer"></div>
+      <button id="viewPaste" class="primary" disabled>表示する</button>
+    </div>
+  </div>
+  <input type="file" id="documentFiles" accept=".md,.markdown,.txt,.csv,.tsv,.docx,.xlsx,.pptx" hidden>
+  <div id="docControls" class="row" hidden>
+    <div class="scope">
+      <button id="docDisplay" aria-pressed="true">プレビュー</button>
+      <button id="docSource" aria-pressed="false">原文</button>
+    </div>
+    <select id="docSheets" aria-label="シート" hidden></select>
+    <div class="spacer"></div>
+    <button id="docCopy">コピー</button><button id="docSave">Markdown</button><button id="docWord">Word</button>
+  </div>
+  <div id="docError" role="alert" class="error"></div>
+  <div id="docContent" tabindex="0" hidden>
+    <div id="docNotes" class="hint"></div>
+    <div id="docEdit" hidden>
+      <div class="row"><small>編集はこの画面内だけに反映されます。</small><button id="undoText">元に戻す</button></div>
+      <textarea id="docEditor" aria-label="資料の本文を編集" rows="15" spellcheck="false"></textarea>
+    </div>
+    <article id="docArticle"></article>
+    <pre id="docOriginal" class="md-raw" hidden></pre>
+    <section id="docSheetView" hidden>
+      <div class="row sheet-options">
+        <label>数値列<select id="sumColumn"></select></label>
+        <label>分類<select id="groupColumn"></select></label>
+        <button id="sumTable">集計する</button>
+      </div>
+      <div id="totals" hidden></div>
+      <div class="row sheet-page"><small id="pageCount"></small><div class="spacer"></div>
+        <button id="prevRows">前へ</button><button id="nextRows">次へ</button></div>
+      <div id="tableData"></div>
+    </section>
+  </div>
+  <div class="row doc-bottom" id="docFooter" hidden>
+    <button id="docBack">別の資料</button>
+    <small id="docHint"></small>
+    <button class="primary" id="docAttach">下書きに添付</button>
+  </div>
+</dialog>

@@ -4,6 +4,8 @@ One line per canonical entry. Names and parameters are checked against the
 runtime registries by scripts/compat.py. This data never enters a model prompt.
 """
 
+from .work_skills import SKILLS as WORK_SKILLS
+
 SLASH = """
 help [検索語]  コマンド、オプション、ツール、フックの使い方を検索する
 clear [旧会話名]  今の会話を残して新しい会話を開始する
@@ -147,6 +149,10 @@ team-onboarding  リポジトリ内の根拠に基づく ONBOARDING.md をロー
 ship  レビュー、テスト、PR の準備を行い、外部への反映前に確認を求める
 steward  設定された開発用 CLI で PR のチェックと指摘を一度確認し、修正案を作る
 """
+
+SLASH += "".join(
+    f"{name} [依頼内容]  {s.title}　{s.description}\n" for name, s in WORK_SKILLS.items()
+)
 
 TOOLS = """
 Read  ファイル、画像、PDF、ノートブック、ディレクトリを読む。行番号は 1 から始まる

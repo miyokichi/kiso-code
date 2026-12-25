@@ -23,6 +23,7 @@ VERSION = META["version"]
 ENTRY = b"from kiso.cli import main\nraise SystemExit(main())\n"
 EPOCH = 1704067200
 FILES = {
+    "Kiso.pyw",
     "README.md",
     "pyproject.toml",
     "uv.lock",
@@ -32,9 +33,11 @@ FILES = {
     ".gitignore",
     ".env.example",
     ".github/workflows/ci.yml",
+    "kiso/ui/MARKED-LICENSE.txt",
 }
 INCLUDE = {
     "kiso": {".py"},
+    "kiso/ui": {".js", ".html", ".css"},
     "tests": {".py"},
     "scripts": {".py", ".mjs"},
     "docs": {".md", ".json", ".png"},

@@ -1,0 +1,145 @@
+/* Common document tools, kept within the existing panel layout and theme. */
+#workOpen { flex:none; padding:7px 10px; color:var(--green); background:var(--wash); border-color:transparent; font-size:13px }
+#workOpen:hover, #workOpen:focus-visible { border-color:var(--green) }
+#workOpen svg { width:16px; height:16px }
+#projectOpen { color:var(--muted); background:transparent }
+#projectOpen:hover { color:var(--green) }
+#skillBar { display:flex; margin-bottom:9px; align-items:center; flex-wrap:wrap; gap:0 }
+#skillBar button { font-size:13px; border:0; color:var(--green); background:var(--wash); padding:6px 10px }
+#skillBar #skillName { border-radius:8px 0 0 8px }
+#skillBar #skillClear { border-radius:0 8px 8px 0; font-size:17px; line-height:1.1; padding-left:4px }
+#skillBar #skillExample, #sampleMarkdown { font-size:12px; background:transparent; color:var(--green); border:none; padding:6px 10px }
+#skillBar #skillExample:hover, #sampleMarkdown:hover { text-decoration:underline }
+#skillName:hover, #skillClear:hover { box-shadow:inset 0 0 0 1px var(--green) }
+#exitApp { margin-top:14px; width:100%; color:inherit; border:1px solid #ffffff38; background:transparent; padding:8px; font-size:12px }
+#exitApp svg { width:14px; height:14px }
+#exitApp:hover { background:#ffffff18 }
+.ended { width:100vw; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:8px }
+.ended h1 { font-size:20px }
+#images { max-height:min(150px,16dvh); overflow-y:auto; gap:6px }
+#images .file-chip { display:inline-flex; align-items:center; min-width:0; max-width:100%; background:var(--soft); border-radius:9px; padding:3px 3px 3px 9px }
+.file-chip b { color:var(--green); font:600 10px var(--mono); padding-right:3px }
+.file-chip button,.file-chip span { display:block; padding:4px 6px; border:0; color:var(--ink); background:transparent; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0 }
+.file-chip button:hover { text-decoration:underline; color:var(--green) }
+.file-chip button:last-child { color:var(--muted); font-size:17px; padding:0 5px; flex:none }
+#workDialog { width:min(760px,94vw); padding:24px; max-height:90dvh }
+#workDialog[open], #documentDialog[open] { display:flex; flex-direction:column; overflow:hidden }
+#workDialog .hint { font-size:13px; margin-top:4px }
+#workSearch { font-size:16px; margin:17px 0 14px }
+#workTabs { display:flex; gap:7px; flex-wrap:wrap }
+#workTabs button { border-radius:20px; padding:6px 11px; font-size:12px; font-weight:500; background:var(--bg) }
+#workTabs [aria-pressed=true] { color:var(--green); border-color:var(--green); background:var(--wash); font-weight:600 }
+#workDialog #workMatches { font-size:12px; margin:14px 0 8px }
+#workList { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); overflow-y:auto; max-height:53dvh; gap:10px; margin:-3px; padding:3px; overscroll-behavior:contain }
+#workList button { width:100%; min-width:0; padding:14px; gap:11px; text-align:left; justify-content:flex-start; border-radius:13px }
+.work-card b { font-size:14px; line-height:1.45; letter-spacing:.01em; font-weight:650 }
+.work-card small { display:block; margin-top:4px; line-height:1.6 }
+#workList button.selected { background:var(--soft); border-color:var(--green) }
+.work-card svg:first-child { background:var(--wash); color:var(--green); border-radius:10px; padding:8px; width:36px; height:36px }
+.work-card svg:last-child { margin-left:auto; color:var(--muted); width:15px }
+.work-card[data-group="1"] svg:first-child { background:#e5edfc; color:#2d5899 }
+.work-card[data-group="2"] svg:first-child { background:#f9ecd8; color:#875913 }
+.work-card[data-group="3"] svg:first-child { background:#efe8fa; color:#6943a4 }
+[data-theme=dark] .work-card[data-group="1"] svg:first-child { background:#253750; color:#aac7f7 }
+[data-theme=dark] .work-card[data-group="2"] svg:first-child { background:#40331d; color:#ffd68a }
+[data-theme=dark] .work-card[data-group="3"] svg:first-child { background:#3a2c51; color:#d7c2fa }
+#documentDialog { width:min(940px,95vw); max-height:92dvh; padding:0; text-align:left }
+#documentDialog .doc-top { padding:17px 24px 14px; border-bottom:1px solid var(--line) }
+#documentDialog .doc-top>div { min-width:0 }
+#documentTitle { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#docStatus { display:block; font-size:12px; margin-top:3px }
+#docStart { padding:22px 26px; overflow:auto; overscroll-behavior:contain }
+#chooseDocument { width:100%; border:1px dashed var(--green); background:var(--soft); color:var(--green); padding:24px; margin-bottom:13px }
+#chooseDocument:hover, #chooseDocument.drag { background:var(--wash) }
+#docStart label { font-weight:600 }
+#docStart .row { margin:16px 0 6px }
+#docStart .actions { gap:6px; margin-top:18px }
+#docStart .actions button { font-size:13px }
+#pasteMarkdown { border:1px solid var(--line); background:var(--bg); padding:12px; border-radius:10px; font:14px/1.75 var(--mono); max-height:28dvh }
+#pasteMarkdown:focus { border-color:var(--green); box-shadow:0 0 0 3px #1a96551a }
+#docContent { flex:1; min-height:0; min-width:0; padding:20px 28px 26px; overflow:auto; overscroll-behavior:contain; font-size:15px }
+#docContent:focus-visible { outline-offset:-3px }
+#docEdit .row { margin-bottom:8px }
+#undoText { font-size:12px; flex:none; padding:5px 10px }
+#docEditor { font:15px/1.8 var(--mono); overflow:auto; field-sizing:fixed; background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:14px; height:45dvh; max-height:none; tab-size:4 }
+#docEditor:focus { border-color:var(--green) }
+#docArticle { overflow-wrap:anywhere; min-width:0 }
+#docContent .md-raw { font-size:14px; background:var(--bg); line-height:1.9; border:1px solid var(--line) }
+#documentDialog .hint { font-size:12px; line-height:1.75 }
+#docNotes:not(:empty) { margin-bottom:10px }
+#docControls { flex-wrap:wrap; background:var(--bg); padding:9px 20px; border-bottom:1px solid var(--line); gap:5px }
+#docControls .scope { margin:0 }
+#docControls button, .sheet-page button, .sheet-options button { font-size:12px; line-height:1.4; padding:7px 10px; flex:none }
+#docControls select { max-width:42%; padding:5px; font-size:13px }
+#docError:not(:empty) { margin:12px 16px 0 }
+#docFooter { padding:13px 22px; border-top:1px solid var(--line); gap:7px }
+#docFooter button { font-size:13px; flex:none }
+#docFooter small { text-align:center }
+.sheet-options { gap:9px; flex-wrap:wrap; align-items:flex-end; margin:10px 0 17px }
+.sheet-options label { flex:1; min-width:90px; color:var(--muted); font-size:12px }
+.sheet-options select { display:block; color:var(--ink); margin-top:5px; font-size:14px; padding:7px 10px }
+#sumTable { background:var(--wash); border-color:transparent; color:var(--green); font-size:13px; padding:9px 12px }
+#totals { padding:12px; margin:0 0 18px; border-radius:11px; border:1px solid var(--line); background:var(--bg) }
+#totals p { margin-bottom:8px }
+#totals .useTotals, #tableData .useSheet { color:var(--green); background:var(--wash) }
+#totals .md-total td { color:var(--green); background:var(--soft); font-weight:650 }
+#docSheetView .md-scroll { max-height:37dvh; font-size:13px }
+#docSheetView th { position:sticky; top:0 }
+#docSheetView td { white-space:pre-wrap }
+#docSheetView td.align-right { white-space:nowrap; max-width:none }
+.sheet-page { margin-bottom:7px; gap:5px }
+#readSource { padding:6px 9px; color:var(--green); font-size:12px }
+@media(max-width:620px) {
+  #activeModel { max-width:18% }
+  #workOpen { padding-inline:8px; gap:5px; font-size:12px }
+  #projectOpen span { display:none }
+  #projectOpen, #compose .icon { width:31px; padding:4px }
+  #workDialog { padding:15px; max-height:94dvh }
+  #workSearch { margin:11px 0 }
+  #workDialog .hint { font-size:12px }
+  #workTabs { gap:5px }
+  #workTabs button { padding:6px 8px; font-size:12px }
+  #workDialog #workMatches { margin:10px 0 7px }
+  #workList { grid-template-columns:1fr; gap:7px; max-height:57dvh }
+  #workList button { padding:10px }
+  #workList small { font-size:11px }
+  #documentDialog { max-height:94dvh }
+  #documentDialog .doc-top { padding:14px }
+  #docControls { padding:7px 11px; gap:4px }
+  #docControls button { padding:6px 7px; font-size:12px }
+  #docControls select { order:2; flex:1; max-width:100%; width:100%; flex-basis:100% }
+  #docContent { padding:14px; font-size:14px }
+  #docStart { padding:16px }
+  #docStart .actions button, #docFooter button { padding:9px 11px; font-size:12px }
+  #docFooter { padding:10px 12px }
+  #docFooter small { display:none }
+  #docStart .actions .spacer { min-width:0 }
+  #pasteMarkdown, #docControls select, .sheet-options select, #docEditor { font-size:16px }
+  #totals { padding:7px }
+  #sumTable { padding:10px 8px }
+  .sheet-options { gap:6px }
+  .sheet-options label { min-width:74px }
+  .md-figure svg.wide { min-width:470px }
+}
+@media(max-width:390px) {
+  #compose .actions { gap:2px }
+  #compose .icon { width:28px }
+  #workOpen svg, #projectOpen span, #send svg { display:none }
+  #compose #send { padding:7px 12px }
+  #activeModel { max-width:18% }
+  #docControls .scope { gap:0 }
+  #docControls .spacer { display:none }
+  #docControls button { padding-inline:5px }
+  #docControls { justify-content:flex-start }
+  #docControls .scope { margin-right:auto }
+}
+@media(max-height:580px) {
+  #workDialog .hint, #docFooter small, #documentDialog .doc-top small { display:none }
+  #docControls, #docFooter, #documentDialog .doc-top { padding-block:6px }
+  #workDialog, #documentDialog { max-height:96dvh }
+  #workDialog { padding:10px }
+  #workSearch { margin:5px 0 }
+  #workTabs { margin:0 0 8px }
+  #workDialog #workMatches { display:none }
+  #images { max-height:11dvh }
+}

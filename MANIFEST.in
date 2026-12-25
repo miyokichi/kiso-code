@@ -1,5 +1,6 @@
-include .gitignore uv.lock CHANGELOG.md SECURITY.md
+include .gitignore uv.lock CHANGELOG.md SECURITY.md Kiso.pyw
 include .github/workflows/ci.yml
+recursive-include kiso/ui *.js *.css *.html MARKED-LICENSE.txt
 recursive-include tests *.py
 recursive-include docs *.md *.json *.png
 recursive-include scripts *.py *.mjs

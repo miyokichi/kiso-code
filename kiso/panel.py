@@ -1,6 +1,13 @@
 """Static, self-contained local control panel. All user data is inserted as text."""
 
+from importlib.resources import files
+
 from . import panel_navigation
+
+
+def _asset(name):
+    return files("kiso").joinpath("ui", name).read_text(encoding="utf-8")
+
 
 HTML = r"""<!doctype html>
 <html lang="ja"><head><meta charset="utf-8">
@@ -86,8 +93,7 @@ button.primary{background:var(--brand);border:1px solid var(--brand);color:#fff}
 .bubble.user{align-self:flex-end;max-width:88%;border-radius:17px 17px 4px 17px;background:var(--wash);padding:12px 18px}
 .assistant{position:relative;padding:7px 0 4px 42px;max-width:100%}
 .assistant .stamp{display:grid;place-items:center;position:absolute;top:9px;left:0;color:#acffdb;background:var(--brand);border-radius:9px;width:29px;height:29px}
-.stamp svg{width:18px}.assistant .body{white-space:pre-wrap}
-.body h3{font-size:16px;line-height:1.8;margin:7px 0 3px}.body code{background:var(--soft);border-radius:5px;padding:2px 4px;font-size:.91em;white-space:pre-wrap}
+.stamp svg{width:18px}
 .snippet{border-radius:11px;overflow:hidden;margin:12px 0;background:var(--code);color:#edf9f2;white-space:normal}
 .snippet .row{background:#ffffff0d;padding:5px 12px;font:12px var(--mono);color:#c2dad0}
 .snippet button,.copyText{font-size:11px;padding:4px 8px;border:0;background:none;color:inherit}
@@ -134,8 +140,8 @@ fieldset{border:0;margin:0 0 15px;min-width:0;padding:0}legend{font-weight:600;m
 #completions{position:absolute;left:0;width:100%;background:var(--paper);border:1px solid var(--line);border-radius:12px;bottom:calc(100% + 7px);box-shadow:var(--elev);max-height:min(250px,31dvh);z-index:3}
 .fresh #completions{top:calc(100% + 5px);bottom:auto;max-height:min(220px,23dvh)}
 #completions .path{display:flex;justify-content:flex-start}
-#images{display:flex;flex-wrap:wrap;gap:10px}#images button{position:relative;border-radius:8px;padding:0;overflow:hidden}
-#images img{width:56px;height:56px;object-fit:cover}#images button::after{content:'×';position:absolute;right:2px;top:2px;color:white;background:#1f2827bb;border-radius:20px;width:20px;height:20px}
+#images{display:flex;flex-wrap:wrap;gap:10px}#images .img-chip{position:relative;border-radius:8px;padding:0;overflow:hidden}
+#images img{width:56px;height:56px;object-fit:cover}#images .img-chip::after{content:'×';position:absolute;right:2px;top:2px;color:white;background:#1f2827bb;border-radius:20px;width:20px;height:20px}
 #destination{color:var(--muted);font-size:12px;margin:6px 0;overflow-wrap:anywhere}
 [hidden]{display:none!important}
 
@@ -196,6 +202,7 @@ fieldset{border:0;margin:0 0 15px;min-width:0;padding:0}legend{font-weight:600;m
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 
 __NAV_STYLE__
+__WORKSPACE_STYLE__
 </style></head>
 <body>
 <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -208,6 +215,13 @@ __NAV_STYLE__
 <symbol id="diff" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM9 10h6m-3-3v6m-3 3h6"/></symbol>
 <symbol id="commandsIcon" viewBox="0 0 24 24"><path d="M9 9h6v6H9zM9 9V6a3 3 0 1 0-3 3zm6 0V6a3 3 0 1 1 3 3zM9 15v3a3 3 0 1 1-3-3zm6 0v3a3 3 0 1 0 3-3z"/></symbol>
 <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+<symbol id="meeting" viewBox="0 0 24 24"><path d="M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m14-16a4 4 0 0 1 0 8m4 8v-2a4 4 0 0 0-3-3.8"/><circle cx="9.5" cy="7.7" r="4"/></symbol>
+<symbol id="letter" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></symbol>
+<symbol id="document" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H5V3h1m8 0v5h5M9 12h6m-6 4h5"/></symbol>
+<symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M10 9v12"/></symbol>
+<symbol id="copyIcon" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V3H3v13h2"/></symbol>
+<symbol id="downIcon" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+<symbol id="tiles" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/><path d="M14 6.5h7M17.5 3v7"/></symbol>
 </defs></svg>
 <div id="shade" hidden></div>
 <aside id="sidebar" aria-label="ワークスペース">
@@ -231,6 +245,7 @@ __NAV_STYLE__
 <progress id="meter" max="100" value="0" aria-label="コンテキスト使用率"></progress>
 <div id="tokens" class="mono"></div>
 <div class="row"><span>今回の推定費用</span><span class="mono" id="cost"></span></div>
+<button id="exitApp" hidden><svg viewBox="0 0 24 24"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>Kiso を終了</button>
 </div></aside>
 <main id="main" class="fresh">
 <header>
@@ -244,6 +259,7 @@ __NAV_STYLE__
 </header>
 <nav aria-label="作業の表示">
 <button id="chatTab" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M5 4h14q2 0 2 2v9q0 2-2 2H9l-5 4V6q0-2 1-2zM9 9h7m-7 4h4"/></svg>会話</button>
+<button id="docOpen" aria-haspopup="dialog" title="ファイルを開く・Markdown を貼り付ける"><svg><use href="#document"/></svg>資料</button>
 <button id="diffTab" aria-pressed="false"><svg><use href="#diff"/></svg>変更<span id="fileCount" hidden></span></button>
 <button id="testTab" aria-pressed="false"><svg><use href="#check"/></svg>検証<span id="checkStatus" hidden></span></button>
 <div class="spacer"></div><button id="findOpen" aria-label="会話を検索" aria-controls="chatFind" aria-expanded="false" title="会話を検索  Ctrl + Shift + F"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></svg></button><button id="activeModel" title="モデルと権限の設定"></button>
@@ -252,8 +268,8 @@ __NAV_FIND__
 <div id="scroll">
 <section class="width" id="welcome">
 <div class="heroLogo"><svg><use href="#mark"/></svg></div>
-<h1>何から始めますか？</h1>
-<p class="hint">作業を依頼するか、下の例から選んで編集できます。</p>
+<h1>今日は何を進めますか？</h1>
+<p class="hint" id="welcomeHint">資料を添付するか、業務スキルを選んでください。</p>
 </section>
 <section class="width" id="messages" aria-live="polite"></section>
 </div>
@@ -281,24 +297,22 @@ __NAV_FIND__
 <div id="notice" class="error" role="alert"></div>
 <form id="compose">
 <div id="completions" role="listbox" aria-label="入力候補" hidden></div>
-<div id="images" aria-label="送信予定の画像"></div>
+<div id="skillBar" hidden><button type="button" id="skillName"></button><button type="button" id="skillClear" title="スキルを外す" aria-label="スキルを外す">×</button><button id="skillExample" type="button">入力例を使う</button></div>
+<div id="images" aria-label="送信予定の添付ファイル"></div>
 <div id="destination" role="status" hidden></div>
 <textarea rows="2" id="prompt" aria-label="メッセージ" aria-controls="completions" aria-autocomplete="list" placeholder="Kiso に依頼する…　@ ファイル　/ コマンド" required></textarea>
 <div class="actions">
-<input type="file" id="imageFiles" multiple accept="image/png,image/jpeg,image/gif,image/webp" hidden>
-<button class="icon" type="button" id="attach" aria-label="画像を添付" title="画像を添付・ドロップ・貼り付け"><svg viewBox="0 0 24 24"><path d="m8 12 7-7a4 4 0 0 1 6 6l-9 9a6 6 0 0 1-9-9l9-9m5 6-8 8a2 2 0 0 1-3-3l8-8"/></svg></button>
+<input type="file" id="imageFiles" multiple accept="image/png,image/jpeg,image/gif,image/webp,.md,.markdown,.txt,.csv,.tsv,.docx,.xlsx,.pptx,.pdf" hidden>
+<button class="icon" type="button" id="attach" aria-label="資料・画像を添付" title="資料・画像を添付（合計4件、5 MiBまで）"><svg viewBox="0 0 24 24"><path d="m8 12 7-7a4 4 0 0 1 6 6l-9 9a6 6 0 0 1-9-9l9-9m5 6-8 8a2 2 0 0 1-3-3l8-8"/></svg></button>
+<button type="button" id="workOpen" aria-haspopup="dialog" hidden><svg><use href="#tiles"/></svg><span>業務スキル</span></button>
 <button class="icon" type="button" id="mention" aria-label="ファイルを参照" title="ファイル参照">@</button>
 <button class="icon" type="button" id="slash" aria-label="コマンドを挿入" title="コマンドを挿入">/</button>
-<button type="button" id="projectOpen" title="ファイルや定義を検索  Ctrl + P" aria-label="ファイルや定義を検索"><svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg><span>コード</span></button>
+<button type="button" id="projectOpen" title="ファイルや定義を検索  Ctrl + P" aria-label="ファイルや定義を検索"><svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg><span>ファイル</span></button>
 <div class="spacer"></div><span class="caption">Shift + Enter で改行</span>
 <button type="button" id="stop" hidden>停止</button>
 <button type="submit" id="send" class="primary">送信<svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
 </div></form>
-<div class="starters">
-<button data-prompt="このプロジェクトの構成と実行方法を、根拠となるファイルと一緒に説明してください。"><svg><use href="#folder"/></svg><span>構成を調べる<small>入口と実行方法を把握</small></span><svg><use href="#arrow"/></svg></button>
-<button data-prompt="/review"><svg><use href="#diff"/></svg><span>変更をレビュー<small>差分と影響範囲を確認</small></span><svg><use href="#arrow"/></svg></button>
-<button data-prompt="既存のテストを調べて、不足しているテストケースを提案してください。"><svg><use href="#check"/></svg><span>テストを検討<small>不足しているケースを探す</small></span><svg><use href="#arrow"/></svg></button>
-</div></div></footer>
+<div class="starters" id="ideas"></div></div></footer>
 </main>
 __NAV_DIALOG__
 <dialog id="palette" aria-labelledby="paletteTitle">
@@ -316,10 +330,13 @@ __NAV_DIALOG__
 <input type="search" id="filterModels" placeholder="モデル名や ID で絞り込む" aria-label="モデルを絞り込む" autocomplete="off">
 <div id="catalogInfo" class="hint" role="status"></div><div id="catalogList"></div>
 </dialog>
+__WORKSPACE_DIALOG__
+<script nonce="__NONCE__" type="text/plain" id="markdownLexer">__LEXER__</script>
 <script nonce="__NONCE__">
 const $=s=>document.getElementById(s), key='kiso-local-'+location.port;
 if(location.hash){sessionStorage.setItem(key,location.hash.slice(1));history.replaceState(null,'','/')}
 const token=sessionStorage.getItem(key);
+let exiting=false;
 let seq=0, current=null, state={}, pending=null, fields=[], files=[], sending=false, lastDraft='';
 const say=e=>{$('notice').textContent=e.message||String(e)};
 async function api(path,data){
@@ -500,9 +517,10 @@ function workControls(){
 async function refresh(){
  const turn=++revision, snapshot=await api('state');
  if(turn!==revision)return;state=snapshot;
+ $('exitApp').hidden=!state.desktop;
+ $('exitApp').disabled=state.busy||sending||exiting;
  document.querySelector('header b').textContent=state.name||state.project;
  document.title=state.project+' · Kiso Code';
- input.placeholder=state.file_mentions?'Kiso に依頼する…　@ ファイル　/ コマンド':'Kiso に依頼する…　@ は文字列のみ（自動添付オフ）';
  $('project').textContent=state.project;$('sid').textContent=state.session_id.slice(0,12);
  const ratio=Math.min(100,Math.round(state.tokens*100/state.context_window));
  $('tokens').textContent=formatNumber(state.tokens)+' / '+formatNumber(state.context_window)+' tokens';
@@ -517,7 +535,9 @@ async function refresh(){
  $('stop').hidden=!state.busy;$('send').hidden=state.busy;$('send').disabled=state.busy||sending;
  $('stop').disabled=!state.busy;
  $('keySource').textContent=state.auth_source==='none'?'':state.auth_source;
- $('activeModel').textContent=(state.routing?'Auto · ':'')+state.active_model;
+ const compactModel=matchMedia('(max-width:620px)').matches;
+ $('activeModel').textContent=compactModel?(state.routing?'Auto':state.active_model.split(':')[0]):(state.routing?'Auto · ':'')+state.active_model;
+ $('activeModel').setAttribute('aria-label','接続先を選択　'+state.active_model);
  $('activeModel').title=state.active_model+' · '+(state.active_server||state.server);
  if(!state.busy){$('activity').hidden=true;progress=null}
  imageStatus();
@@ -553,7 +573,7 @@ async function refresh(){
  $('slash').disabled=!state.slash;
  $('mention').disabled=state.busy;
  $('undoButton').disabled=state.busy||!state.slash;
- if(state.pending.length){$('palette').close();sidebar(false);hideHints()}
+ if(state.pending.length){$('documentDialog').close();$('workDialog').close();$('palette').close();sidebar(false);hideHints()}
  showRequest(state.pending[0]);renderCheck();
 }
 function patch(text){
@@ -623,47 +643,34 @@ async function quick(prompt){
 $('verifyOnly').onclick=()=>quick('/verify');
 $('verifyFix').onclick=()=>quick('/verify --fix');
 $('undoButton').onclick=()=>quick('/undo');
-function inline(parent,line){
- const parts=line.split(/(`[^`\n]{1,500}`|\*\*[^*\n]{1,500}\*\*)/g);
- for(let i=0;i<parts.length;i++){
-  const item=parts[i];
-  if(!(i%2))parent.append(item);
-  else if(item[0]==='`')parent.append(el('code',item.slice(1,-1)));
-  else parent.append(el('strong',item.slice(2,-2)));
- }
-}
-function rich(box,text){
- box.replaceChildren();
- const parts=text.split(/^```([^\n]*)(?:\n|$)/gm);
- for(let i=0;i<parts.length;i+=2){
-  if((i/2)%2===1){
-   const wrap=el('section',null,'snippet'), bar=el('div',null,'row'), code=parts[i];
-   const b=el('button','コピー');b.onclick=()=>copyText(code);
-   bar.append(el('span',parts[i-1].trim().slice(0,60)||'code'),b);
-   wrap.append(bar,el('pre',code.replace(/\n$/,'')));box.append(wrap);
-  }else{
-   parts[i].split('\n').forEach((line,j)=>{
-    if(j)box.append('\n');
-    const h=line.match(/^#{1,5} (.+)/);
-    if(h){const title=el('h3');inline(title,h[1]);box.append(title)}
-    else inline(box,line);
-   })
-  }
- }
-}
 function assistant(){
  const node=add('bubble assistant',''), stamp=el('div',null,'stamp'), body=el('div',null,'body');
  stamp.append(document.querySelector('.heroLogo svg').cloneNode(true));node.append(stamp,body);return body;
 }
-function finish(text){
- const body=current||assistant();rich(body,text);
- const copy=el('button','回答をコピー','copyText');copy.onclick=()=>copyText(text);
- body.parentElement.append(copy);current=null;
+let streamText='', streamTimer=0;
+function endStream(){
+ clearTimeout(streamTimer);streamTimer=0;streamText='';
+ current=null;
+}
+function delta(part){
+ current??=assistant();
+ if(streamText.length>=100000)return;
+ streamText+=part.slice(0,100000-streamText.length);
+ if(!streamTimer)streamTimer=setTimeout(()=>{
+   streamTimer=0;
+   if(current)markdown.show(current,streamText,{live:true});
+ },streamText.length<10000?55:220);
+}
+function finish(text,partial=false){
+ const body=current||assistant();
+ endStream();
+ markdown.show(body,text);
+ body.parentElement.append(office.actions(text,body,partial));
 }
 
 function draw(e){
  if(e.parent_tool_use_id)return;
- if(e.type==='reset'){$('messages').replaceChildren();current=null;lastDraft='';$('welcome').hidden=false;main.classList.add('fresh')}
+ if(e.type==='reset'){$('messages').replaceChildren();endStream();lastDraft='';$('welcome').hidden=false;main.classList.add('fresh')}
  if(e.type==='system'){
   if(e.subtype==='local_command_output')add('event transcript',e.content);
   if(e.subtype==='warning')add('error',e.message);
@@ -690,26 +697,45 @@ function draw(e){
     const bubble=add('bubble user',b.text);
     if(b.text&&!['[image]','[document]'].includes(b.text)){
      const reuse=el('button','入力欄に戻す','reuse');
-     reuse.onclick=()=>{if(input.value.trim()||files.length)return toast('入力中の下書きを先に送信または消去してください');fill(b.text)};
+     reuse.onclick=()=>{
+       if(input.value.trim()||files.length||office.active())return toast('入力中の下書きを先に送信または消去してください');
+       office.reuse(b.draft??b.text);
+       if(b.draft!==undefined)toast('依頼文を戻しました。必要な資料はもう一度添付してください。')
+     };
      bubble.append(reuse)
     }
    }
     if(b.type==='tool_result'&&b.is_error)add('error',typeof b.content==='string'?b.content:'Tool error')}
- if(e.type==='stream_event'&&e.event.delta?.text){current??=assistant();current.append(e.event.delta.text)}
+ if(e.type==='stream_event'&&e.event.delta?.text)delta(e.event.delta.text);
  if(e.type==='assistant'){for(const b of e.message.content){
     if(b.type==='text')finish(b.text);
     if(b.type==='tool_use')add('event',b.name+'  '+(b.input.file_path||b.input.description||b.input.path||b.input.pattern||b.input.notebook_path||''))}
-    current=null}
- if(e.type==='result'&&e.is_error){add('error',e.result);current=null}
+    if(current)finish(streamText,true)}
+ if((e.type==='idle'||e.type==='result')&&current)finish(streamText,true);
+ if(e.type==='result'&&e.is_error)add('error',e.result);
  if(e.type==='notification')add('event',e.message);
  if(e.type==='artifact')add('event',e.path);
 }
+$('exitApp').onclick=async()=>{
+ if(exiting||sending||state.busy||!confirm('Kiso を終了し、この端末のローカルサーバーを停止します。未送信の下書きや添付は失われます。終了しますか？'))return;
+ $('exitApp').disabled=true;
+ try{
+   await api('exit',{confirm:true});
+   exiting=true;
+   revision++;
+   sessionStorage.removeItem(key);
+   const end=el('section',null,'ended');
+   end.append(el('h1','Kiso を終了しました'),el('p','このタブを閉じてください。'));
+   document.body.replaceChildren(end);
+ }catch(e){$('exitApp').disabled=false;say(e)}
+};
 async function poll(){
  let attempts=0;
- for(;;){
+ while(!exiting){
   try{
    if(!state.session_id||attempts)await refresh();
    const {events}=await api('events?after='+seq);
+   if(exiting)return;
    const stick=scrollArea.scrollHeight-scrollArea.scrollTop-scrollArea.clientHeight<130;
    for(const row of events){seq=row.seq;draw(row.event)}
    if(stick&&$('chatFind').hidden)scrollArea.scrollTop=scrollArea.scrollHeight;
@@ -720,6 +746,7 @@ async function poll(){
    if(attempts)$('notice').textContent='';
    attempts=0;
   }catch(e){
+   if(exiting)return;
    $('busy').textContent='未接続';$('busy').classList.add('offline');$('send').disabled=true;
    say(e);if(!token||e.message.includes('private URL'))return;
    await new Promise(resolve=>setTimeout(resolve,Math.min(10000,800*(++attempts))));
@@ -729,67 +756,7 @@ async function poll(){
 scrollArea.onscroll=()=>$('jump').hidden=scrollArea.scrollHeight-scrollArea.scrollTop-scrollArea.clientHeight<160;
 $('jump').onclick=()=>scrollArea.scrollTop=scrollArea.scrollHeight;
 async function act(path,data){try{$('notice').textContent='';await api(path,data);await refresh();return true}catch(e){say(e);await refresh().catch(say);return false}}
-function imageStatus(){
- $('prompt').required=!files.length;$('attach').disabled=sending||files.length>=4;
- $('destination').hidden=!files.length;
- $('destination').textContent=files.length+' 枚の画像を '+(state.routing?'自動選択された接続先':state.model)+' に送信します。';
-}
-function previews(){
- $('images').replaceChildren();
- for(const item of files){
-   const b=document.createElement('button'), img=document.createElement('img');
-   img.src=item.url;img.alt=item.file.name;b.type='button';b.disabled=sending;
-   b.title=item.file.name+' を削除';b.setAttribute('aria-label',b.title);
-   b.onclick=()=>{URL.revokeObjectURL(item.url);files=files.filter(f=>f!==item);previews()};
-   b.append(img);$('images').append(b);
- }
- imageStatus();
-}
-function addFiles(list){
- if(sending)return;
- const items=Array.from(list);
- if(items.some(f=>!['image/png','image/jpeg','image/gif','image/webp'].includes(f.type)||!f.size)){
-   say('PNG、JPEG、GIF、WebP の画像を選択してください。');return;
- }
- if(files.length+items.length>4||[...files.map(i=>i.file),...items].reduce((n,f)=>n+f.size,0)>5*1024*1024){
-   say('画像は最大 4 枚、合計 5 MiB までです。');return;
- }
- $('notice').textContent='';
- for(const file of items)files.push({file,url:URL.createObjectURL(file)});
- previews();$('prompt').focus();
-}
-$('attach').onclick=()=>$('imageFiles').click();
-$('imageFiles').onchange=e=>{addFiles(e.target.files);e.target.value=''};
-$('prompt').onpaste=e=>{if(e.clipboardData?.files.length){e.preventDefault();addFiles(e.clipboardData.files)}};
-document.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files')){e.preventDefault();$('compose').classList.add('drag')}});
-document.addEventListener('dragleave',e=>{if(!e.relatedTarget)$('compose').classList.remove('drag')});
-document.addEventListener('drop',e=>{
- $('compose').classList.remove('drag');
- if(e.dataTransfer?.files.length){e.preventDefault();if(!document.querySelector('dialog[open]')&&page==='chat')addFiles(e.dataTransfer.files)}
-});
-function encodedImage(item){
- return new Promise((resolve,reject)=>{
-   const reader=new FileReader();
-   reader.onload=()=>resolve({mime:item.file.type,data:reader.result.split(',')[1]});
-   reader.onerror=()=>reject(Error('画像を読み込めませんでした。'));reader.readAsDataURL(item.file);
- });
-}
-$('compose').onsubmit=async e=>{
- e.preventDefault();const draft=$('prompt').value, prompt=draft.trim(), model=state.model;
- if((!prompt&&!files.length)||state.busy||sending)return;
- hideHints();sending=true;$('send').disabled=true;previews();
- try{
-   const media=await Promise.all(files.map(encodedImage));
-   if(await act('query',{prompt,media,model})){
-     lastDraft=draft;
-     if($('prompt').value===draft)$('prompt').value='';
-     for(const f of files)URL.revokeObjectURL(f.url);
-     files=[];
-   }
- }catch(err){say(err)}
- finally{sending=false;$('send').disabled=state.busy;previews()}
-};
-
+__ATTACHMENTS__
 let hintVersion=0,hintIndex=0,highlight=false,composing=false,cache,delay;
 function hideHints(){
  clearTimeout(delay);hintVersion++;highlight=false;menu.hidden=true;menu.replaceChildren();
@@ -801,7 +768,7 @@ async function commands(){
 }
 function match(items,query){
  const q=query.trim().replace(/^\//,'').toLowerCase();
- const first=['review','verify','diff','pin','diagnose','test-gen','refactor','explain','compact','help'];
+ const first=['minutes','email','summary','data-summary','reply','compare','report','translate','review','verify','diff','help'];
  const rank=k=>q?(k===q?-1:k.startsWith(q)?0:1):(first.includes(k)?first.indexOf(k):99);
  return Object.entries(items).filter(([k,v])=>(k+' '+v).toLowerCase().includes(q)).sort(([a],[b])=>rank(a)-rank(b))
 }
@@ -813,9 +780,12 @@ function selectIndex(list,index){
  return index;
 }
 function fill(value){
- navigate('chat');hideHints();input.value=value;input.focus();input.setSelectionRange(value.length,value.length)
+ navigate('chat');hideHints();input.value=value;input.focus();input.setSelectionRange(value.length,value.length);office.update()
 }
 function addDraft(t){
+ const skill=t.startsWith('/')&&office.find(t.slice(1).trim());
+ if(skill){office.choose(skill);return}
+ if(office.active()&&t.startsWith('/'))return toast('選択中の業務スキルを外してからコマンドを選んでください。');
  if(!input.value.trim())return fill(t);
  if(t.startsWith('/')){
   if(input.value.trim().startsWith('/'))return toast('入力中のコマンドを先に送信または消去してください');
@@ -836,7 +806,7 @@ function scheduleHints(){
  const end=input.selectionStart, raw=input.value.slice(0,end);
  const path=raw.match(/(?:^|\s)(@(?:"[^"\n]*|[^\s"]*))$/);
  const prefix=path?path[1]:(/^\/\S*$/.test(raw)?raw:'');
- if(!prefix||prefix.length>512||input.selectionEnd!==end||(!path&&!state.slash))return;
+ if((office.active()&&!path)||!prefix||prefix.length>512||input.selectionEnd!==end||(!path&&!state.slash))return;
  const n=hintVersion;
  delay=setTimeout(async()=>{
   try{
@@ -865,8 +835,8 @@ input.oncompositionend=()=>{composing=false;scheduleHints()};
 input.oninput=scheduleHints;
 input.onkeydown=e=>{
  if(composing||e.isComposing||e.keyCode===229)return;
- if(e.key==='ArrowUp'&&lastDraft&&!input.value&&!files.length&&!e.shiftKey&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
-   e.preventDefault();fill(lastDraft);return
+ if(!office.active()&&e.key==='ArrowUp'&&lastDraft&&!input.value&&!files.length&&!e.shiftKey&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
+   e.preventDefault();office.reuse(lastDraft);return
  }
  if(!menu.hidden){
   if(e.key==='Escape'){e.preventDefault();hideHints();return}
@@ -907,6 +877,7 @@ $('searchCommands').onkeydown=e=>{
 };
 $('paletteOpen').onclick=openPalette;$('closePalette').onclick=()=>$('palette').close();
 document.addEventListener('keydown',e=>{
+ if(exiting)return;
  if(document.querySelector('dialog[open]')||e.isComposing||e.keyCode===229)return;
  if(e.key==='Escape'){sidebar(false);hideHints()}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openPalette()}
@@ -930,8 +901,8 @@ $('allow').onclick=()=>answer(pending?.kind==='question'?Object.fromEntries(fiel
 $('dialog').oncancel=e=>{e.preventDefault();$('deny').click()};
 
 $('stop').onclick=$('stopWork').onclick=()=>act('interrupt',{});
-document.querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>addDraft(b.dataset.prompt));
 __NAV_SCRIPT__
+__WORKSPACE_SCRIPT__
 poll();
 </script></body></html>"""
 
@@ -940,4 +911,14 @@ HTML = (
     .replace("__NAV_DIALOG__", panel_navigation.DIALOG)
     .replace("__NAV_FIND__", panel_navigation.FIND)
     .replace("__NAV_SCRIPT__", panel_navigation.SCRIPT)
+    .replace("__WORKSPACE_STYLE__", _asset("markdown.css") + "\n" + _asset("workspace.css"))
+    .replace("__WORKSPACE_DIALOG__", _asset("workspace.html"))
+    .replace("__ATTACHMENTS__", _asset("attachments.js"))
+    .replace("__LEXER__", _asset("marked.umd.js") + "\n" + _asset("lexer.js"))
+    .replace(
+        "__WORKSPACE_SCRIPT__",
+        "\n".join(
+            _asset(p) for p in ("diagrams.js", "equations.js", "markdown.js", "workspace.js")
+        ),
+    )
 )

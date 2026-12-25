@@ -7,7 +7,7 @@
 | 対象 | 公開名 | 同名の登録 | 同名登録なし | Kiso にのみ登録された名前 |
 | --- | ---: | ---: | ---: | ---: |
 | [CLI の長いオプション](https://code.claude.com/docs/en/cli-reference) | 83 | 82 | 1 | 57 |
-| [スラッシュコマンド](https://code.claude.com/docs/en/commands) | 132 | 118 | 14 | 41 |
+| [スラッシュコマンド](https://code.claude.com/docs/en/commands) | 132 | 118 | 14 | 61 |
 | [組み込みツール](https://code.claude.com/docs/en/tools-reference) | 60 | 57 | 3 | 4 |
 | [フックイベント](https://code.claude.com/docs/en/hooks) | 35 | 35 | 0 | 0 |
 
@@ -38,7 +38,7 @@
 
 ### Kiso 側だけにある名前
 
-`/?` `/a11y` `/app` `/backend` `/commit` `/diagnose` `/explain` `/fix-ci` `/fork-session` `/map` `/mode` `/models` `/perf` `/permissions-mode` `/pin` `/pins` `/plugins` `/pr` `/pr-draft` `/q` `/quit` `/rc` `/refactor` `/release-notes` `/reset` `/restore` `/search` `/send` `/sessions` `/settings` `/suggestions` `/summarize` `/task` `/test-gen` `/timers` `/tools` `/tp` `/undo` `/undo-file` `/unpin` `/workflow`
+`/?` `/a11y` `/action-items` `/agenda` `/announcement` `/app` `/backend` `/commit` `/compare` `/data-summary` `/diagnose` `/email` `/expenses` `/explain` `/fix-ci` `/fork-session` `/handover` `/map` `/minutes` `/mode` `/models` `/perf` `/permissions-mode` `/pin` `/pins` `/plugins` `/pr` `/pr-draft` `/proofread` `/proposal` `/q` `/quit` `/rc` `/refactor` `/release-notes` `/reply` `/report` `/reset` `/restore` `/search` `/send` `/sessions` `/settings` `/sop` `/spreadsheet` `/suggestions` `/summarize` `/summary` `/survey` `/task` `/test-gen` `/timers` `/tools` `/tp` `/translate` `/undo` `/undo-file` `/unpin` `/weekly` `/work-plan` `/workflow`
 
 
 ## 組み込みツール

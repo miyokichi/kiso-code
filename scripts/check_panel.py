@@ -13,6 +13,8 @@ from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from check_workspace import check_workspace
+
 from kiso.agent import Agent, Options
 from kiso.config import Config
 from kiso.providers import Script
@@ -216,6 +218,7 @@ def check(browser, directory, width, height):
             create_server(agent) as http,
         ):
             agent.start()
+            http.control.desktop = True
             th = threading.Thread(target=http.serve_forever, daemon=True)
             th.start()
             page = browser.new_page(viewport={"width": width, "height": height})
@@ -247,7 +250,7 @@ def check(browser, directory, width, height):
                 check_navigation(page, directory, width)
                 assert not script.requests
                 prompt_box.press("Control+k")
-                expect(page.locator("#menuList button").first).to_contain_text("/review")
+                expect(page.locator("#menuList button").first).to_contain_text("/minutes")
                 if directory:
                     page.screenshot(path=directory / f"palette-{width}.png")
                 page.locator("#searchCommands").fill("refactor")
@@ -286,11 +289,11 @@ def check(browser, directory, width, height):
                 page.wait_for_function(
                     "document.querySelector('#images img').naturalWidth===1", timeout=3000
                 )
-                page.locator("[data-prompt]").first.click()
-                expect(page.locator("#prompt")).not_to_have_value("")
+                # This exercises the normal tool-enabled turn, outside a writing skill.
+                prompt_box.fill("添付した画像を確認して sample.txt に記録してください。")
                 page.locator("#send").click()
                 expect(page.locator("#dialog")).to_be_visible()
-                expect(page.locator("dialog pre")).to_contain_text("sample.txt")
+                expect(page.locator("#dialog pre")).to_contain_text("sample.txt")
                 expect(page.locator("#images button")).to_have_count(0)
                 assert script.requests[0].messages[-1].media[0].data == png
                 assert not (root / "paste.png").exists()
@@ -329,7 +332,7 @@ def check(browser, directory, width, height):
                 page.locator("#chatTab").click()
                 page.locator(".reuse").first.click()
                 expect(prompt_box).to_have_value(
-                    "このプロジェクトの構成と実行方法を、根拠となるファイルと一緒に説明してください。"
+                    "添付した画像を確認して sample.txt に記録してください。"
                 )
                 expect(page.locator("#images button")).to_have_count(0)
                 page.locator("#prompt").fill("test")
@@ -372,7 +375,7 @@ def check(browser, directory, width, height):
                 page.locator("#chatTab").click()
                 expect(page.locator("#messages")).to_contain_text("Interrupted")
                 send("/undo")
-                expect(page.locator("dialog pre")).to_contain_text("sample.txt")
+                expect(page.locator("#dialog pre")).to_contain_text("sample.txt")
                 page.locator("#allow").click()
                 expect(page.locator("#messages")).to_contain_text("restored")
                 expect(page.locator("#busy")).to_have_text("待機中")
@@ -384,7 +387,7 @@ def check(browser, directory, width, height):
                 page.locator("#testTab").click()
                 expect(page.locator("#checkCard")).to_contain_text("unittest discover")
                 page.locator("#verifyOnly").click()
-                expect(page.locator("dialog pre")).to_contain_text("unittest discover")
+                expect(page.locator("#dialog pre")).to_contain_text("unittest discover")
                 page.locator("#allow").click()
                 expect(page.locator("#checkStatus")).to_have_text("✓", timeout=15000)
                 expect(page.locator("#busy")).to_have_text("待機中")
@@ -395,7 +398,7 @@ def check(browser, directory, width, height):
                     page.screenshot(path=directory / f"check-{width}.png")
                 page.locator("#chatTab").click()
                 send("検証後に新しいファイルを作成して")
-                expect(page.locator("dialog pre")).to_contain_text("later.txt")
+                expect(page.locator("#dialog pre")).to_contain_text("later.txt")
                 page.locator("#allow").click()
                 expect(page.locator("#checkStatus")).to_have_text("!")
                 expect(page.locator("#busy")).to_have_text("待機中")
@@ -484,5 +487,6 @@ if __name__ == "__main__":
             executable_path=None if args.bundled else shutil.which("chromium"), headless=True
         )
         for w, h in ((1320, 820), (390, 844)):
+            check_workspace(browser, args.screens, w, h)
             check(browser, args.screens, w, h)
         browser.close()

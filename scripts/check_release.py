@@ -81,6 +81,11 @@ def checksums(directory):
                 if name == "kiso.pyz":
                     verify(
                         (rel.parts[0] == "kiso" and rel.suffix == ".py")
+                        or (
+                            rel.parent == PurePosixPath("kiso/ui")
+                            and rel.suffix in {".js", ".html", ".css"}
+                        )
+                        or str(rel) == "kiso/ui/MARKED-LICENSE.txt"
                         or str(rel) == "__main__.py",
                         rel,
                     )
@@ -455,6 +460,24 @@ def verify_release(directory, tests=False, *, uv=False):
             "Expected a blank credential template",
         )
         docs(src)
+        # Each standalone distribution must include the same offline browser,
+        # including the parser and its license. Keep the checkout off sys.path.
+        panel_check = """
+import sys
+sys.path.insert(0, sys.argv[1])
+from kiso.panel import HTML
+from kiso.work_skills import SKILLS
+from importlib.resources import files
+assert len(SKILLS) >= 20
+assert 'new marked.Marked(' in HTML and 'id="documentDialog"' in HTML
+assert 'id="workDialog"' in HTML and '__LEXER__' not in HTML
+assert files("kiso").joinpath("ui", "MARKED-LICENSE.txt").is_file()
+print("OK")
+"""
+        for bundle in [src, directory / "kiso.pyz", *wheels]:
+            checked = run([sys.executable, "-I", "-B", "-S", "-c", panel_check, bundle], cwd=base)
+            verify(checked.strip() == "OK", f"Missing UI assets in {bundle.name}")
+        print("Self-contained browser and document skills OK", flush=True)
         run([sys.executable, "-S", "scripts/compat.py", "--check"], cwd=src)
         smoke(directory, src, base, version)
         for path in wheels:

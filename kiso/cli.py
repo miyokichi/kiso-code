@@ -726,6 +726,10 @@ def launch(ns, c, printer, *, resume=None, active_cwd=None):
 
 
 def _run(argv):
+    # A normal interactive launch opens the local app. Explicit commands, pipes
+    # and scripts keep their existing input/output contracts.
+    if not argv and sys.stdin and sys.stdin.isatty() and sys.stdout and sys.stdout.isatty():
+        argv = ["--desktop"]
     p = parser()
     command = None
     # Permit location/global options on either side of a management command.

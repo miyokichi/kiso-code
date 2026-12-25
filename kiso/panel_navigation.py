@@ -100,7 +100,7 @@ DIALOG = r"""
 <small id="projectHelp">↑ ↓ で選択　Enter で内容を確認　空白区切りで絞り込み</small>
 </section>
 <section id="sourceSelect" hidden>
-<div class="row"><button id="projectBack">‹ 一覧へ</button><b id="sourceName"></b></div>
+<div class="row"><button id="projectBack">‹ 一覧へ</button><b id="sourceName"></b><button id="readSource" hidden>資料を開く</button></div>
 <div class="rangeFields">
 <label>開始行<input id="sourceFirst" type="number" min="1" inputmode="numeric"></label>
 <label>終了行<input id="sourceLast" type="number" min="1" inputmode="numeric"></label>
@@ -169,9 +169,20 @@ async function openProject(){
  }
 }
 function openSource(row){
+ if(/\.(docx|xlsx|pptx)$/i.test(row.path)){
+   $('projectInfo').dataset.error='false';
+   $('projectInfo').textContent='資料を読み込み中…';
+   office.openProjectDoc(row,project).then(()=>showProjectRows()).catch(e=>{
+     $('projectInfo').dataset.error='true';$('projectInfo').textContent=e.message
+   });
+   return;
+ }
  selectedRow=row;
  $('projectTitle').textContent='参照する範囲を確認';
  $('projectSelect').hidden=true;$('sourceSelect').hidden=false;
+ $('readSource').hidden=!/\.(md|markdown|txt|csv|tsv)$/i.test(row.path);
+ $('readSource').textContent=/\.(md|markdown)$/i.test(row.path)?'Markdown 表示':'資料を開く';
+ $('readSource').onclick=()=>office.openProjectDoc(row,project).catch(e=>{$('sourceError').textContent=e.message});
  $('sourceName').textContent=row.path;$('sourceName').title=row.path;
  $('projectBack').focus();
  $('sourceFirst').value=row.first||1;$('sourceLast').value=row.last||'';

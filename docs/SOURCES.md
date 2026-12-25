@@ -6,6 +6,17 @@
 
 [名前と検証情報のスナップショット](reference.json)に、取得した全文のバイト数、SHA-256、抽出した名称を記録しています。
 
+## ブラウザに同梱する Markdown パーサー
+
+[Marked 18.4.4](https://www.npmjs.com/package/marked/v/18.4.4) の `package/lib/marked.umd.js` と [ライセンス](../kiso/ui/MARKED-LICENSE.txt) を同梱しています。2026 年 12 月 25 日 UTC に npm の配布アーカイブの整合性と同梱ファイルを照合しました。Markdown のトークン分割に使用し、HTML のレンダリングは Kiso 側で行います。実行時に npm や CDN への接続はありません。
+
+| 対象 | 検証値 |
+| --- | --- |
+| `marked-18.4.4.tgz` | `sha512-ckL5Z3LCJOwBqkBvc8CyXeLTQEuudO3UPs7aqAt//ffRQX8vsX/T5aIHmyl4ppMXUwQbZCRzGCQVtlYRgPbGkA==` |
+| [marked.umd.js](../kiso/ui/marked.umd.js) | `SHA-256 0ed2fd79984286a663bb6e8f0b049bf0b2013cbc1a8c577c00e219d60903571c` |
+
+更新や再照合の際は、ソース外の一時ディレクトリで `npm pack marked@18.4.4 --ignore-scripts` を実行し、`npm view marked@18.4.4 dist.integrity`、ライセンス、`package/lib/marked.umd.js` の内容を確認します。配布物を更新する場合はブラウザとパッケージの [検査](TESTING.md) も実行します。
+
 ## 日常操作の調査
 
 2026 年 12 月 24 日 UTC に次の公開資料を追加で調べました。[0.3.0 の操作例](NAVIGATION.md) で動作を確認できます。参照したツールのコードを組み込まず、標準ライブラリと既存のファイル権限・会話ログを使って実装しています。
