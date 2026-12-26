@@ -84,10 +84,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb xauth fonts-noto-cjk \
             libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 \
+            libxcb-randr0 libxcb-shape0 libxcb-sync1 libxcb-xfixes0 libxcb-dri3-0 \
             libxcb-xinerama0 libxkbcommon-x11-0 libegl1 libgbm1 libnss3 libasound2t64 \
             libxcomposite1 libxdamage1 libxrandr2 libxtst6 libx11-xcb1 libgl1 poppler-utils
           python -m pip install "uv>=0.10,<1"
           uv sync --locked --extra desktop --python "$(command -v python)"
+          # Qt reports a generic cursor error even for missing XCB extensions.
+          plugins=$(.venv/bin/python -c 'from PySide6.QtCore import QLibraryInfo as Q; print(Q.path(Q.LibraryPath.PluginsPath))')
+          ldd "$plugins/platforms/libqxcb.so" > "$RUNNER_TEMP/qt-xcb.txt"
+          if grep 'not found' "$RUNNER_TEMP/qt-xcb.txt"; then exit 1; fi
       - name: Exercise native controls and inspect the exported sheet
         run: |
           xvfb-run -a -s "-screen 0 1600x1000x24" uv run --locked --extra desktop \
