@@ -1,0 +1,48 @@
+<svg class="sprite" aria-hidden="true"><defs>
+  <symbol id="prefServer" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.1M7 17.5h.1M14 6.5h3m-3 11h3"/></symbol>
+  <symbol id="prefTool" viewBox="0 0 24 24"><path d="M21 5.5a6 6 0 0 1-7.8 7.4l-7.4 7.4a2.3 2.3 0 0 1-3.2-3.2L10 9.7A6 6 0 0 1 17.4 2l-4 4 3.5 3.5z"/></symbol>
+  <symbol id="prefLink" viewBox="0 0 24 24"><path d="m14 7 3 3m-1-5 3-3m0 6 3-3m-12 6 3 3m-6 0-5 5m4-9 8 8m1-2-1.5 1.5a5 5 0 1 1-7-7L8 9m1-1 2-2a5 5 0 0 1 7 7l-2 2"/></symbol>
+  <symbol id="prefBox" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zm0 10 9-5M3 7l9 5v10M7.5 4.5l9 5"/></symbol>
+  <symbol id="prefBack" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="prefGo" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="prefAdd" viewBox="0 0 24 24"><path d="M12 4v16m-8-8h16"/></symbol>
+  <symbol id="prefReload" viewBox="0 0 24 24"><path d="M20 5v5h-5m5 0a8.5 8.5 0 1 0-.6 6"/></symbol>
+  <symbol id="prefLock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></symbol>
+</defs></svg>
+<dialog id="settingsDialog" aria-labelledby="settingsTitle">
+  <div id="prefRail">
+    <div id="prefBrand"><svg><use href="#settingsIcon"/></svg><b id="settingsTitle">設定</b></div>
+    <div id="prefTabs" role="group" aria-label="設定の種類"></div>
+    <div id="prefScope"><svg><use href="#prefLock"/></svg><span>個人設定<br>この端末に保存</span></div>
+  </div>
+  <div id="prefPane">
+    <div id="prefHead">
+      <div class="pref-line">
+        <button class="icon" id="prefBackButton" aria-label="一覧に戻る" hidden><svg><use href="#prefBack"/></svg></button>
+        <h2 id="prefHeading" tabindex="-1"></h2><span class="spacer"></span>
+        <span id="prefActions"></span>
+        <button class="icon" id="settingsClose" aria-label="設定を閉じる"><svg><use href="#close"/></svg></button>
+      </div>
+      <p id="prefIntro"></p>
+      <div id="prefToolbar">
+        <div class="pref-search"><svg><use href="#search"/></svg><input type="search" id="prefSearch" autocomplete="off" spellcheck="false" aria-label="設定を検索"></div>
+        <select id="prefFilter" aria-label="絞り込み"></select>
+        <small id="prefCount" aria-live="polite"></small>
+      </div>
+    </div>
+    <div id="prefMessage" role="status" aria-live="polite"></div>
+    <div id="prefError" class="error" role="alert"></div>
+    <div id="prefAuth" hidden><b>認証先を確認してください</b><span id="prefIssuer"></span>
+      <a target="_blank" rel="noreferrer noopener" id="prefLoginLink">ログインを続ける ↗</a><button id="prefCancelLogin">中止</button>
+    </div>
+    <div id="prefScroll"><div id="prefBody"></div></div>
+    <div id="prefFoot" hidden></div>
+  </div>
+</dialog>
+<dialog id="prefConfirm" aria-labelledby="prefConfirmTitle" aria-describedby="prefConfirmText">
+  <h2 id="prefConfirmTitle"></h2><p id="prefConfirmText"></p>
+  <label class="pref-check" id="prefOption"><input type="checkbox" id="prefOptionValue"><span id="prefOptionLabel"></span></label>
+  <div class="actions"><div class="spacer"></div>
+    <button id="prefNo" autofocus>キャンセル</button><button id="prefYes" class="primary">続行</button>
+  </div>
+</dialog>

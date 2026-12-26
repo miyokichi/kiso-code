@@ -241,6 +241,8 @@ class Config:
     code_host: CodeHost | None = field(default=None, init=False, repr=False)
     local_models_only: bool = False
     dotenv: EnvFile | None = field(default=None, repr=False, compare=False)
+    user_settings: bool = True
+    env_enabled: bool = True
 
     def __post_init__(self):
         if not isinstance(self.data.get("localModelsOnly", False), bool):
@@ -326,6 +328,10 @@ class Config:
                         continue
                     extra = _source(path, used)
                     for key in (
+                        "disabledSkills",
+                        "toolModes",
+                        "disabledPlugins",
+                        "mcpTokens",
                         "profiles",
                         "backend",
                         "apiKeyEnv",
@@ -378,6 +384,7 @@ class Config:
             "profiles",
             "hooks",
             "mcpServers",
+            "mcpTokens",
             "agents",
             "env",
             "models",
@@ -395,6 +402,14 @@ class Config:
             from .auto_mode import effective
 
             effective(data["autoMode"])
+        modes = data.get("toolModes", {})
+        if not isinstance(modes, dict) or any(v not in ("ask", "deny") for v in modes.values()):
+            raise KisoError("toolModes must map tool names to ask or deny")
+        for key in ("disabledSkills", "disabledPlugins"):
+            if not isinstance(data.get(key, []), list) or not all(
+                isinstance(name, str) for name in data.get(key, [])
+            ):
+                raise KisoError(f"{key} must be an array of names")
         if not isinstance(data.get("autoClassifier", False), bool):
             raise KisoError("autoClassifier must be a boolean")
         if restricted:
@@ -415,6 +430,8 @@ class Config:
             restricted,
             local_models_only=local_models_only,
             dotenv=EnvFile.load(root, env_file, warnings),
+            user_settings="user" in enabled and not bare,
+            env_enabled=env_file is not False,
         )
 
     def model_policy(self, route):

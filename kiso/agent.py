@@ -478,7 +478,11 @@ class Agent:
                 + dumps(saved)
             )
         for skill in split_list(agent_info.get("skills", [])):
-            if skill in self.extensions.skills and (o.skills is None or skill in o.skills):
+            if (
+                skill in self.extensions.skills
+                and skill not in self.config.data.get("disabledSkills", ())
+                and (o.skills is None or skill in o.skills)
+            ):
                 parts.append(self.extensions.skills[skill].body)
         parts += [
             self._agent_prompt,

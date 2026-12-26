@@ -196,7 +196,7 @@ def check_workspace(browser, directory, width, height):
                 value: {writeText: async t => { window.copiedText = t; }}
             });""")
             errors, outside = [], []
-            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("pageerror", lambda e: errors.append(e.stack or str(e)))
             page.on(
                 "request",
                 lambda r: (
@@ -423,9 +423,14 @@ def check_workspace(browser, directory, width, height):
                 page.once("dialog", lambda d: d.dismiss())
                 loc("#exitApp").click()
                 expect(loc("#busy")).to_have_text("待機中")
+                # A pending "copied" toast must not mutate the document after exit.
+                page.clock.install()
+                loc("#workspace").click()
+                expect(loc("#toast")).to_be_visible()
                 page.once("dialog", lambda d: d.accept())
                 loc("#exitApp").click()
                 expect(loc("section.ended")).to_contain_text("終了しました")
+                page.clock.fast_forward(3000)
                 thread.join(5)
                 assert not thread.is_alive()
                 assert page.evaluate("!sessionStorage.getItem('kiso-local-'+location.port)")

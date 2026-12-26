@@ -115,3 +115,45 @@ class EnvFile:
                 raise KisoError(message) from None
             warnings.append(f"Ignoring .env. {message}")
         return None
+
+
+def rewrite(text, name, value):
+    """Change exactly one single-line binding, without interpreting other variables."""
+    if not re.fullmatch(r"[A-Za-z_]\w*", name, re.ASCII):
+        raise KisoError("APIキーの変数名を確認してください")
+    if value is not None and (
+        not isinstance(value, str)
+        or not value.strip()
+        or len(value) > 16384
+        or not value.isascii()
+        or not value.isprintable()
+    ):
+        raise KisoError("APIキーは改行のない半角英数字・記号で入力してください")
+    source = text.removeprefix("\ufeff")
+    matches = [entry for key, entry in _entries(source) if key == name]
+    if len(matches) > 1 or any(old is None for _, old in matches):
+        raise KisoError(".env の同名の変数が重複しているか、複数行にまたがっています")
+    ending = "\r\n" if "\r\n" in source else "\n"
+    if value is not None:
+        escaped = value.replace("\\", "\\\\").replace("'", "\\'")
+        line = f"{name}='{escaped}'"
+    if matches:
+        index = (matches[0][0] - 1) * 2
+        parts = re.split(r"(\r\n?|\n)", source)
+        if value is None:
+            del parts[index : index + 2]
+        else:
+            parts[index] = line
+        updated = "".join(parts)
+    elif value is not None:
+        separator = "" if not source or source.endswith(("\n", "\r")) else ending
+        updated = source + separator + line + ending
+    else:
+        return text
+    # Fail closed if an unclosed multiline value would swallow the new key.
+    if dict(_entries(updated)).get(name, (None, None))[1] != value:
+        raise KisoError(".env の閉じていない引用符を確認してください")
+    result = text[: len(text) - len(source)] + updated
+    if len(result.encode()) > MAX_BYTES:
+        raise KisoError(".env の上限は 1 MiB です")
+    return result

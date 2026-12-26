@@ -227,7 +227,23 @@ class MCP:
                 )
             elif kind in ("http", "streamable-http", "streamableHttp", "sse"):
                 auth = None
-                if not self.config.bare and not has_header(cfg):
+                binding = self.config.data.get("mcpTokens", {}).get(name)
+                if binding:
+                    from .mcp_auth import _endpoint
+
+                    key = binding.get("keyEnv", "")
+                    if (
+                        binding.get("url") != _endpoint(cfg["url"])
+                        or not re.fullmatch(r"KISO_MCP_[0-9A-F]{16}_TOKEN", key)
+                        or has_header(cfg)
+                        or any(str(k).lower() == "host" for k in cfg.get("headers", {}))
+                    ):
+                        raise KisoError("MCP token and server address do not match")
+                    token = self.config.secret(key)
+                    if not token:
+                        raise KisoError("Missing MCP bearer token")
+                    cfg["headers"] = {**cfg.get("headers", {}), "Authorization": "Bearer " + token}
+                elif not self.config.bare and not has_header(cfg):
                     auth = OAuth(self.config.home, name, cfg)
                 transport = EventStream if kind == "sse" else StreamHTTP
                 rpc = transport(

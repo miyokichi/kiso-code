@@ -230,6 +230,9 @@ class Policy:
         self.mode = mode or settings.get("defaultMode", "default")
         self.home, self.cwd, self.root = config.home, config.cwd, config.root
         self.credential_path = config.dotenv.path if config.dotenv else None
+        # Exact names only. A panel preference can narrow the configured policy,
+        # never authorize a tool or accidentally match an entire rule group.
+        self.tool_modes = dict(config.data.get("toolModes", {}))
         self.roots = config.roots(additional)
         self.restricted = config.restricted
         self.classify_all_shell = config.data.get("autoMode", {}).get("classifyAllShell", False)
@@ -274,6 +277,8 @@ class Policy:
         return result
 
     def visible(self, name):
+        if self.tool_modes.get(name) == "deny":
+            return False
         if self.review and name not in REVIEW or self.mode == "plan" and name not in PLAN:
             return False
         if self.restricted and (name in EXEC or name.startswith("mcp__")):
@@ -368,6 +373,8 @@ class Policy:
             if name in WRITE and any(self.match(r, "Read", args) for r in self.rules["deny"]):
                 return Decision("deny", "Read denied for this path", True)
         for action in ("deny", "ask", "allow"):
+            if action == "ask" and self.tool_modes.get(name) == "ask":
+                return Decision("ask", f"Always confirm {name}", True)
             if any(self.match(r, name, args, permit=action == "allow") for r in self.rules[action]):
                 if action == "allow" and (protected or name == "ExitPlanMode"):
                     break

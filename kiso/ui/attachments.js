@@ -116,7 +116,7 @@ function encodedImage(item){
 }
 $("compose").onsubmit = async e=>{
   e.preventDefault();
-  const draft=input.value, prompt=draft.trim(), model=state.model;
+  const draft=input.value, prompt=draft.trim(), model=state.model, destination=state.destination;
   if((!prompt && !files.length) || state.busy || sending || importing) return;
   hideHints();
   sending=true;
@@ -125,7 +125,7 @@ $("compose").onsubmit = async e=>{
     const documents=files.filter(f=>f.doc).map(({doc})=>({name:doc.name,text:doc.text}));
     const payload=office.query(prompt,documents);
     const media=await Promise.all(files.filter(f=>!f.doc).map(encodedImage));
-    if(await act("query",{...payload,media,model})){
+    if(await act("query",{...payload,media,model,destination})){
       lastDraft=payload.prompt;
       if(input.value===draft) input.value="";
       for(const f of files) if (f.url) URL.revokeObjectURL(f.url);

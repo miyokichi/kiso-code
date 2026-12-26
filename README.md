@@ -2,14 +2,24 @@
 
 **ブラウザで、文書の下書き、表の集計、コードの読み書きができるローカルアシスタントです。** OpenAI、Anthropic、Gemini、Ollama、互換 API などの接続先を切り替えられます。Python 3.11 以降の標準ライブラリで動きます。
 
-[業務スキルと資料の使い方](docs/WORKSPACE.md) · [画面と操作](docs/WORKFLOWS.md) · [モデル設定](docs/MODELS.md) · [変更履歴](CHANGELOG.md)
+[ブラウザで設定する](docs/SETTINGS.md) · [業務スキルと資料の使い方](docs/WORKSPACE.md) · [画面と操作](docs/WORKFLOWS.md) · [モデル設定](docs/MODELS.md) · [変更履歴](CHANGELOG.md)
 
 ![Kiso Code のブラウザ版。資料を添付したり、議事録・メール作成・資料の要約を選んだりできる初期画面](docs/assets/panel.png)
 
-## 0.4.0 で使えるようになったこと
+## 0.5.0 の設定画面
+
+右上の **設定** を開くと、接続先、スキル、ツール、MCP、プラグインを管理できます。**接続先 → 追加** からサービスを選び、**接続確認・モデルを取得** でモデルを選んで **保存して使う** を押してください。新しく入力した API キーは `.env` に保存します。
+
+[![接続先と使用中のモデルを管理するブラウザ画面](docs/assets/settings.png)](docs/SETTINGS.md)
+
+## ブラウザでできること
 
 | 目的 | 画面での操作 |
 | --- | --- |
+| モデルを切り替える | **設定 → 接続先** で今の会話に使う接続先と次回起動時の既定を選択 |
+| 指示を再利用する | **設定 → スキル** で作成・編集・複製・有効化。Markdown での読み込み・書き出しにも対応 |
+| 操作を制限する | **設定 → ツール** で標準・毎回確認・無効を指定。検索・一括変更も可能 |
+| 外部サービスを使う | **設定 → MCP** でサーバーの登録、接続、OAuth ログイン。**プラグイン** で内容確認、導入、更新、解除 |
 | 会議メモをまとめる | **議事録** を選び、メモを貼り付けるか、文字起こしを添付。決定事項と担当・期限を表で整理 |
 | 文章を作る | **業務スキル** から返信、校正、翻訳、提案書、引き継ぎなど [20 種類](docs/WORKSPACE.md#業務スキル一覧) を選択 |
 | Markdown を読む | **資料** からファイルを開くか、文章を貼り付けてプレビュー。回答の表・リスト・引用・コードも生成中から表示 |
@@ -35,7 +45,11 @@ uv run kiso --desktop
 
 まずは **資料 → 記入例 → 表示する** で表の表示や Word 保存を試せます。初回起動時には uv が必要に応じて Python とビルド用の setuptools を用意します。実行時の追加 Python パッケージは 0 件です。Markdown の解析には同梱の [Marked](kiso/ui/MARKED-LICENSE.txt) を使用し、CDN や Node.js のインストールは不要です。
 
-### API キーを .env に書く
+### API キーを設定する
+
+[設定画面の操作例](docs/SETTINGS.md) から、キーの保存、接続テスト、モデル変更までブラウザで行えます。ローカルの Ollama や LM Studio は通常キー不要です。キーを手作業で設定する場合は、次の手順も使えます。
+
+#### .env を自分で編集する場合
 
 [.env.example](.env.example) を同じ場所に `.env` という名前でコピーします。すでに `.env` がある場合はそのファイルを編集してください。macOS・Linux で新しく作る場合は次のコマンドが使えます。
 
@@ -78,7 +92,7 @@ python3 kiso.pyz --bare --demo -p --no-session-persistence 'ファイルを一�
 ソースから `python3 -m kiso` でも実行できます。ビルド済み wheel をインストールする場合は次の手順です。
 
 ```sh
-python3 -m pip install --no-index --no-deps ./kiso_code-0.4.0-py3-none-any.whl
+python3 -m pip install --no-index --no-deps ./kiso_code-0.5.0-py3-none-any.whl
 kiso doctor
 ```
 
@@ -133,7 +147,7 @@ kiso --model gemini:gemini-2.5-flash
 
 ### 同じ会話の途中で切り替える
 
-CLI から名前付きの接続先を登録できます。たとえば、手元の Ollama と OpenAI 互換サーバーを使う場合です。`local-model` を実際のモデル ID に置き換えてください。
+[設定画面](docs/SETTINGS.md) で作成した接続先は CLI と共有されます。CLI からも登録できます。たとえば、手元の Ollama と OpenAI 互換サーバーを使う場合です。`local-model` を実際のモデル ID に置き換えてください。
 
 ```sh
 kiso models add desk --backend ollama --model qwen3:8b --context-window 16384
@@ -255,6 +269,7 @@ with Agent(cfg, route=cfg.route(backend="demo"),
 
 ## ドキュメント
 
+- [設定画面の使い方](docs/SETTINGS.md)
 - [モデルとプロファイル](docs/MODELS.md)
 - [コマンド、オプション、ツール、フックの早見表](docs/COMMANDS.md)
 - [CLI、設定、スキル、フック、MCP、ワークフロー](docs/GUIDE.md)

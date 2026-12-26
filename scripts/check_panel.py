@@ -13,6 +13,7 @@ from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from check_settings import check_settings
 from check_workspace import check_workspace
 
 from kiso.agent import Agent, Options
@@ -349,9 +350,9 @@ def check(browser, directory, width, height):
 
                 send("選択肢を出して")
                 expect(page.locator("#dialog")).to_be_visible()
-                for checkbox in page.locator('dialog input[type="checkbox"]').all():
+                for checkbox in page.locator('#dialog input[type="checkbox"]').all():
                     checkbox.check()
-                page.locator('dialog input[type="radio"]').check()
+                page.locator('#dialog input[type="radio"]').check()
                 page.locator("#allow").click()
                 expect(page.locator("#messages")).to_contain_text("回答を受け取りました。")
                 import json
@@ -487,6 +488,7 @@ if __name__ == "__main__":
             executable_path=None if args.bundled else shutil.which("chromium"), headless=True
         )
         for w, h in ((1320, 820), (390, 844)):
+            check_settings(browser, args.screens, w, h)
             check_workspace(browser, args.screens, w, h)
             check(browser, args.screens, w, h)
         browser.close()

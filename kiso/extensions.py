@@ -92,7 +92,11 @@ def _extract(source, dest):
             if (info.external_attr >> 16) & 0o111:
                 path.chmod(0o700)
     entries = list(dest.iterdir())
-    if len(entries) == 1 and entries[0].is_dir() and (entries[0] / ".claude-plugin").is_dir():
+    if (
+        len(entries) == 1
+        and entries[0].is_dir()
+        and ((entries[0] / ".claude-plugin").is_dir() or (entries[0] / "plugin.json").is_file())
+    ):
         return entries[0]
     return dest
 
@@ -154,6 +158,7 @@ class Extensions:
         }
         self.styles = STYLES.copy()
         self.plugins = {}
+        self.plugin_sources = {}
         self.workflows = {}
         self.hooks = {}
         self.mcp = {}
@@ -204,9 +209,9 @@ class Extensions:
                     ]
                     if child:
                         for p in child:
-                            self._plugin(p, skip_mcp=skip)
+                            self._plugin(p, skip_mcp=skip, registered=path)
                         continue
-                self._plugin(root, skip_mcp=skip)
+                self._plugin(root, skip_mcp=skip, registered=path)
         self._base_docs = (
             dict(self.agents),
             dict(self.skills),
@@ -243,12 +248,13 @@ class Extensions:
                 raise KisoError("Agent definitions must be objects")
             self.agents[name] = Document(name, str(data.get("prompt", "")), data, trusted=True)
 
-    def _plugin(self, root, *, skip_mcp=False):
+    def _plugin(self, root, *, skip_mcp=False, registered=None):
         if not root.is_dir():
             raise KisoError(f"No plugin directory: {root}")
         name, data = manifest(root)
         if name in self.plugins:
             raise KisoError(f"Duplicate plugin name: {name}")
+        self.plugin_sources[name] = str(registered or root)
         self.plugins[name] = {
             "path": str(root),
             "description": data.get("description", ""),
@@ -346,7 +352,10 @@ class Extensions:
 
     def available(self, *, manual=False):
         out = {}
+        disabled = set(self.config.data.get("disabledSkills", ()))
         for name, s in self.skills.items():
+            if name in disabled:
+                continue
             if self.enabled_skills is not None and name not in self.enabled_skills:
                 continue
             if manual and s.meta.get("user-invocable") is False:

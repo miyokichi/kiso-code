@@ -222,13 +222,14 @@ __WORKSPACE_STYLE__
 <symbol id="copyIcon" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V3H3v13h2"/></symbol>
 <symbol id="downIcon" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
 <symbol id="tiles" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/><path d="M14 6.5h7M17.5 3v7"/></symbol>
+<symbol id="settingsIcon" viewBox="0 0 24 24"><path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></symbol>
 </defs></svg>
 <div id="shade" hidden></div>
 <aside id="sidebar" aria-label="ワークスペース">
 <div class="brand"><svg><use href="#mark"/></svg>Kiso <span>Code</span><button id="closeSide" class="icon" aria-label="設定を閉じる"><svg><use href="#close"/></svg></button></div>
 <button id="workspace" title="セッション ID をコピー"><svg><use href="#folder"/></svg><span><strong id="project"></strong><small id="sid"></small></span><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V3H3v13h2"/></svg></button>
 <section class="block">
-<label for="profile">接続先<span id="keySource"></span></label>
+<div class="row" id="profileTools"><label for="profile">接続先<span id="keySource"></span></label><button id="connectionsOpen" aria-haspopup="dialog">追加・編集</button></div>
 <select id="profile" aria-describedby="profileNote"></select>
 <small id="profileNote" hidden>次の依頼に会話履歴が含まれます。</small>
 <button id="browse" hidden><svg><use href="#search"/></svg>接続先のモデルを探す</button>
@@ -255,6 +256,7 @@ __WORKSPACE_STYLE__
 <div class="spacer"></div>
 <button id="stopWork" hidden>停止</button>
 <button id="paletteOpen" aria-label="コマンドを検索"><svg><use href="#commandsIcon"/></svg><span>コマンド</span><kbd>Ctrl K</kbd></button>
+<button id="settingsOpen" aria-haspopup="dialog" aria-label="設定" title="接続先・スキル・ツール・MCP・プラグイン"><svg><use href="#settingsIcon"/></svg><span>設定</span></button>
 <button class="icon" id="theme" aria-label="配色を切り替える" title="ライト / ダーク"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18z"/></svg></button>
 </header>
 <nav aria-label="作業の表示">
@@ -436,8 +438,10 @@ function el(tag,txt,cls=''){
  const node=document.createElement(tag);if(cls)node.className=cls;if(txt!=null)node.textContent=txt;return node;
 }
 function toast(text){
- $('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);
- toastTimer=setTimeout(()=>$('toast').hidden=true,2100);
+ if(exiting)return;
+ const box=$('toast');
+ box.textContent=text;box.hidden=false;clearTimeout(toastTimer);
+ toastTimer=setTimeout(()=>box.hidden=true,2100);
 }
 async function copyText(text){
  try{await navigator.clipboard.writeText(text);toast('コピーしました')}
@@ -453,7 +457,7 @@ $('closeSide').onclick=$('shade').onclick=()=>{sidebar(false);$('toggle').focus(
 $('toggle').onclick=()=>sidebar(true);
 mobile.onchange=()=>sidebar(false);
 $('workspace').onclick=()=>copyText(state.session_id);
-$('activeModel').onclick=()=>{sidebar(true);$('profile').focus()};
+$('activeModel').onclick=()=>preferences.open('connections');
 try{document.documentElement.dataset.theme=localStorage.getItem('kiso-theme')==='dark'?'dark':'light'}catch{}
 $('theme').onclick=()=>{
  const t=document.documentElement.dataset;
@@ -516,9 +520,10 @@ function workControls(){
 }
 async function refresh(){
  const turn=++revision, snapshot=await api('state');
- if(turn!==revision)return;state=snapshot;
+ if(exiting||turn!==revision)return;state=snapshot;
  $('exitApp').hidden=!state.desktop;
  $('exitApp').disabled=state.busy||sending||exiting;
+ $('connectionsOpen').disabled=$('settingsOpen').disabled=state.busy||sending||exiting;
  document.querySelector('header b').textContent=state.name||state.project;
  document.title=state.project+' · Kiso Code';
  $('project').textContent=state.project;$('sid').textContent=state.session_id.slice(0,12);
@@ -611,7 +616,7 @@ async function changes(){
        restore.onclick=async()=>{
         if(state.busy||sending)return;
         restore.disabled=true;
-        if(!await act('query',{prompt:'/undo-file "'+f.path+'"',model:state.model}))restore.disabled=false
+        if(!await act('query',{prompt:'/undo-file "'+f.path+'"',model:state.model,destination:state.destination}))restore.disabled=false
        };
        actions.append(restore);d.append(actions)
      }
@@ -638,7 +643,7 @@ $('gitDiff').onclick=()=>{diffMode='git';changes()};
 $('reloadDiff').onclick=changes;
 async function quick(prompt){
  if(state.busy||sending)return;
- navigate('chat');await act('query',{prompt,model:state.model});
+ navigate('chat');await act('query',{prompt,model:state.model,destination:state.destination});
 }
 $('verifyOnly').onclick=()=>quick('/verify');
 $('verifyFix').onclick=()=>quick('/verify --fix');
@@ -723,6 +728,7 @@ $('exitApp').onclick=async()=>{
    await api('exit',{confirm:true});
    exiting=true;
    revision++;
+   clearTimeout(toastTimer);clearTimeout(streamTimer);clearTimeout(delay);clearInterval(timer);
    sessionStorage.removeItem(key);
    const end=el('section',null,'ended');
    end.append(el('h1','Kiso を終了しました'),el('p','このタブを閉じてください。'));
@@ -741,6 +747,7 @@ async function poll(){
    if(stick&&$('chatFind').hidden)scrollArea.scrollTop=scrollArea.scrollHeight;
    if(!$('chatFind').hidden&&events.some(r=>r.event.type!=='stream_event'))searchChat(false);
    if(events.some(r=>r.event.type!=='stream_event'))await refresh();
+   if(exiting)return;
    if(page==='diff'&&events.some(r=>r.event.type==='idle'))changes();
    if(page==='test'&&events.some(r=>r.event.type==='idle'))inspectCommand();
    if(attempts)$('notice').textContent='';
@@ -881,6 +888,7 @@ document.addEventListener('keydown',e=>{
  if(document.querySelector('dialog[open]')||e.isComposing||e.keyCode===229)return;
  if(e.key==='Escape'){sidebar(false);hideHints()}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openPalette()}
+ if((e.ctrlKey||e.metaKey)&&e.key===','){e.preventDefault();preferences.open('connections')}
  if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='f'){e.preventDefault();openFind()}
  if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key.toLowerCase()==='p'){e.preventDefault();openProject()}
  if(e.key==='/'&&!document.activeElement?.matches('input,select,textarea')){e.preventDefault();openPalette()}
@@ -911,14 +919,28 @@ HTML = (
     .replace("__NAV_DIALOG__", panel_navigation.DIALOG)
     .replace("__NAV_FIND__", panel_navigation.FIND)
     .replace("__NAV_SCRIPT__", panel_navigation.SCRIPT)
-    .replace("__WORKSPACE_STYLE__", _asset("markdown.css") + "\n" + _asset("workspace.css"))
-    .replace("__WORKSPACE_DIALOG__", _asset("workspace.html"))
+    .replace(
+        "__WORKSPACE_STYLE__",
+        "\n".join(_asset(p) for p in ("markdown.css", "workspace.css", "settings.css")),
+    )
+    .replace("__WORKSPACE_DIALOG__", _asset("workspace.html") + "\n" + _asset("settings.html"))
     .replace("__ATTACHMENTS__", _asset("attachments.js"))
     .replace("__LEXER__", _asset("marked.umd.js") + "\n" + _asset("lexer.js"))
     .replace(
         "__WORKSPACE_SCRIPT__",
         "\n".join(
-            _asset(p) for p in ("diagrams.js", "equations.js", "markdown.js", "workspace.js")
+            _asset(p)
+            for p in (
+                "diagrams.js",
+                "equations.js",
+                "markdown.js",
+                "workspace.js",
+                "settings.js",
+                "connections.js",
+                "extensions.js",
+                "servers.js",
+                "plugins.js",
+            )
         ),
     )
 )

@@ -231,7 +231,9 @@ class _Callback(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def _authorization_code(address, meta, scopes, options, *, paste, timeout, secret, display):
+def _authorization_code(
+    address, meta, scopes, options, *, paste, timeout, secret, display, cancelled=None
+):
     state = secrets.token_urlsafe(32)
     verifier = secrets.token_urlsafe(64)
     challenge = (
@@ -299,6 +301,8 @@ def _authorization_code(address, meta, scopes, options, *, paste, timeout, secre
         else:
             end = time.monotonic() + timeout
             while server.result is None:
+                if cancelled and cancelled():
+                    raise KisoError("OAuth login cancelled")
                 left = end - time.monotonic()
                 if left <= 0:
                     raise KisoError("OAuth login timed out")
@@ -400,7 +404,7 @@ class OAuth:
         except sqlite3.Error:
             raise KisoError("Unable to access the private MCP login database") from None
 
-    def login(self, *, paste=False, timeout=300, secret="", display=_display):
+    def login(self, *, paste=False, timeout=300, secret="", display=_display, cancelled=None):
         if self.server.get("type", "http") not in (
             "http",
             "streamable-http",
@@ -428,6 +432,7 @@ class OAuth:
             timeout=number(timeout, "OAuth timeout", minimum=1, maximum=1800),
             secret=secret,
             display=display,
+            cancelled=cancelled,
         )
         info = {
             "issuer": meta["issuer"],

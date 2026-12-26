@@ -223,6 +223,19 @@ class Control:
         self.listing = False
         self.scanning = False
         self.project_catalog = None
+        self.managing = False
+        self.login_link = ""
+        self.login_cancel = threading.Event()
+        self.settings_generation = secrets.token_hex(16)
+        self.destination = (agent.engine.route, uid())
+        self.refresh_choices()
+        agent._emit = self.record
+        agent.approve = self.approve
+        agent.ask = self.ask
+        self.history()
+
+    def refresh_choices(self):
+        agent = self.agent
         self.choices = list(
             dict.fromkeys(
                 [
@@ -236,10 +249,6 @@ class Control:
                 ]
             )
         )
-        agent._emit = self.record
-        agent.approve = self.approve
-        agent.ask = self.ask
-        self.history()
 
     def history(self):
         for row in self.agent.store.log(self.agent.sid)[-100:]:
@@ -288,6 +297,8 @@ class Control:
         a = self.agent
         with self.lock:
             route = a.engine.route
+            if self.destination[0] is not route:
+                self.destination = (route, uid())
             current = a.engine.temporary or route
             meta = a.store.info(a.sid)["meta"]
             return {
@@ -295,6 +306,8 @@ class Control:
                 "desktop": self.desktop,
                 "project": a.policy.cwd.name or "/",
                 "model": route.name,
+                "destination": self.destination[1],
+                "managing": self.managing,
                 "execution_model": a.engine.primary.name,
                 "model_id": route.model,
                 "can_list_models": route.backend in CATALOG_BACKENDS and not a.engine.custom,
@@ -508,7 +521,7 @@ class Control:
         """Only probe the active server on request. Never interpret returned IDs as routes."""
         with self.lock:
             route = self.agent.engine.route
-            if self.closing or self.busy or self.listing:
+            if self.closing or self.busy or self.listing or self.managing:
                 raise KisoError("Session is busy")
             if self.agent.engine.custom or route.backend not in CATALOG_BACKENDS:
                 raise KisoError("Use a configured profile for this backend")
@@ -529,7 +542,7 @@ class Control:
         from .project_map import index
 
         with self.lock:
-            if self.closing or self.busy or self.scanning:
+            if self.closing or self.busy or self.scanning or self.managing:
                 raise KisoError("Session is busy")
             self.scanning = True
             self.project_catalog = None
@@ -547,7 +560,34 @@ class Control:
             with self.lock:
                 self.scanning = False
 
+    def settings(self, obj):
+        from .panel_settings import dispatch
+
+        with self.lock:
+            if self.closing or self.busy or self.listing or self.scanning or self.managing:
+                raise KisoError("処理が終わってから設定を開いてください")
+            self.managing = True
+            self.login_cancel.clear()
+            generation = self.settings_generation
+            elicit = self.agent.mcp.elicit
+            # A server must not hold a settings request open with its own prompt.
+            self.agent.mcp.elicit = None
+        try:
+            return dispatch(self, obj)
+        finally:
+            with self.lock:
+                self.agent.mcp.elicit = elicit
+                self.managing = False
+                self.login_link = ""
+                self.lock.notify_all()
+                if generation != self.settings_generation:
+                    self.refresh_choices()
+                    self.catalog = None
+                    self.record({"type": "change"})
+
     def action(self, path, obj):
+        if path == "/api/settings":
+            return self.settings(obj)
         if path == "/api/import":
             return office.upload(obj)
         if path == "/api/aggregate":
@@ -563,6 +603,10 @@ class Control:
         with self.lock:
             if self.closing:
                 raise KisoError("Session closing")
+            if path == "/api/oauth":
+                if obj.get("cancel") is True:
+                    self.login_cancel.set()
+                return {"link": self.login_link}
             if path == "/api/answer":
                 request = self.pending.get(obj["id"])
                 if not request or "answer" in request:
@@ -578,7 +622,7 @@ class Control:
             elif path == "/api/interrupt":
                 self.agent.interrupt()
                 self.lock.notify_all()
-            elif self.busy or self.scanning:
+            elif self.busy or self.scanning or self.managing:
                 raise KisoError("Session is busy")
             elif path == "/api/exit":
                 if not self.desktop or self.listing or obj.get("confirm") is not True:
@@ -645,6 +689,11 @@ class Control:
                     prompt = "/model " + name
                 else:
                     prompt = obj["prompt"]
+                    if "destination" in obj and (
+                        self.destination[0] is not self.agent.engine.route
+                        or obj["destination"] != self.destination[1]
+                    ):
+                        raise KisoError("送信先が変わりました。接続先を確認してください。")
                     if "model" in obj and obj["model"] != self.agent.engine.route.name:
                         raise KisoError(
                             "送信先が変わりました。モデルを確認してもう一度送信してください。"
@@ -712,8 +761,10 @@ class Control:
     def close(self):
         with self.lock:
             self.closing = True
+            self.login_cancel.set()
             self.agent.interrupt()
             self.lock.notify_all()
+            self.lock.wait_for(lambda: not self.managing)
         if self.thread:
             self.thread.join(timeout=self.agent.engine.route.timeout + 1)
 
@@ -780,7 +831,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "POST" and parsed.path.startswith("/api/"):
                 size = int(self.headers.get("Content-Length", "0"))
                 limit = MAX_BODY + (
-                    7_000_000 if parsed.path in ("/api/query", "/api/import") else 0
+                    7_000_000
+                    if parsed.path in ("/api/query", "/api/import", "/api/settings")
+                    else 0
                 )
                 if (
                     not 0 < size <= limit

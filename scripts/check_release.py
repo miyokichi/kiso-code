@@ -471,6 +471,11 @@ from importlib.resources import files
 assert len(SKILLS) >= 20
 assert 'new marked.Marked(' in HTML and 'id="documentDialog"' in HTML
 assert 'id="workDialog"' in HTML and '__LEXER__' not in HTML
+assert 'id="settingsDialog"' in HTML
+for name in ("connections", "skills", "tools", "mcp", "plugins"):
+    assert 'register("' + name + '"' in HTML
+from kiso.panel_settings import dispatch
+from kiso import connection_settings, extension_settings, mcp_settings, plugin_settings
 assert files("kiso").joinpath("ui", "MARKED-LICENSE.txt").is_file()
 print("OK")
 """

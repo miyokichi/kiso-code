@@ -96,6 +96,8 @@ def command_catalog(agent, allowed=None):
     }
     result = {n: descriptions.get(n, "") for n in sorted(allowed)}
     for key, doc in agent.extensions.available(manual=True).items():
+        if agent.policy.decision("Skill", {"skill": key}).action == "deny":
+            continue
         result.setdefault(key, clip(doc.description, 128))
     return result
 
