@@ -247,7 +247,13 @@ def parser():
         metavar="NAME",
         help="Start a private loopback control panel",
     )
-    add("--desktop", action="store_true", help="Use Kiso's local browser dashboard on this desktop")
+    ui = p.add_mutually_exclusive_group()
+    ui.add_argument(
+        "--desktop",
+        action="store_true",
+        help="Open the PySide6 app if installed, otherwise the browser",
+    )
+    ui.add_argument("--web", action="store_true", help="Open the local app in your default browser")
     add("--remote-control-session-name-prefix", metavar="PREFIX")
     add(
         "--cloud",
@@ -805,6 +811,8 @@ def _run(argv):
     ns = p.parse_intermixed_args(
         ["--tmux" if x == "--tmux=classic" and i < end else x for i, x in enumerate(argv)]
     )
+    if ns.web:
+        ns.desktop = True
     if ns.initialize_fields and not ns.await_initialize:
         raise KisoError("--initialize-fields requires --await-initialize")
     if ns.await_initialize:

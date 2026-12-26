@@ -159,7 +159,7 @@ const office = (() => {
     return bar;
   }
   function saveMd(text,name) {
-    save(new Blob([text],{type:"text/markdown;charset=utf-8"}),fileName(name)+".md");
+    return save(new Blob([text],{type:"text/markdown;charset=utf-8"}),fileName(name)+".md");
   }
   function blocks(node) {
     const result = [];
@@ -197,8 +197,8 @@ const office = (() => {
     try {
       const result = await api("export",{format,data});
       const bytes = Uint8Array.from(atob(result.data), c=>c.charCodeAt(0));
-      save(new Blob([bytes],{type:result.mime}), fileName(title)+"."+format);
-      if (button === $("docWord") && item === source) stored = before;
+      const saved = await save(new Blob([bytes],{type:result.mime}), fileName(title)+"."+format);
+      if (saved && !window.kisoDesktop && button === $("docWord") && item === source) stored = before;
     } catch (e) {
       if (viewer.open) $("docError").textContent = e.message;
       else say(e);
@@ -251,8 +251,8 @@ const office = (() => {
     $("nextRows").disabled = last>=rows.length;
     const controls = el("div",null,"md-table-actions");
     controls.append(el("small","シート全体"),el("span",null,"spacer"),
-      button("表をコピー",()=>markdown.copyCells(rows)),button("CSV",()=>markdown.csv(rows)),
-      button("Excel",e=>exportTable(rows,e.currentTarget)));
+      button("表をコピー",()=>markdown.copyCells(rows)),button("CSV",()=>markdown.csv(rows),"sheetCsv"),
+      button("Excel",e=>exportTable(rows,e.currentTarget),"sheetExcel"));
     if (item.tables.length > 1) controls.append(button("このシートだけを使う",()=>{
       const table = sheet();
       const name = fileName(item.name.replace(/\.[^.]+$/,"")+"-"+table.title)+".tsv";
@@ -349,7 +349,7 @@ const office = (() => {
     $("docContent").scrollTop = 0;
   }
   function discard() {
-    return !item || item.text===stored || item.text===original.text ||
+    return !item || item.text===stored || (!window.kisoDesktop && item.text===original.text) ||
       confirm("未保存の編集があります。この編集を破棄しますか？");
   }
   function leave() { if (discard()) viewer.close(); }
@@ -362,7 +362,8 @@ const office = (() => {
     const multi = table && item.tables.length>1;
     $("docHint").textContent = multi ? "シートを選んで個別に添付できます。" :
       table ? "「集計だけを使う」で明細を除外できます。" :
-      changed ? "編集した内容を保存できます。" : attached ? "送信前に添付を外せます。" : "元のファイルは変更されません。";
+      changed ? "編集した内容を保存できます。" : attached ? "送信前に添付を外せます。" :
+      window.kisoDesktop ? "開くだけではモデルに送信しません。" : "元のファイルは変更されません。";
     const justClose = !changed && (attached || item.answer);
     button.textContent = justClose ? "閉じる" : multi ? "全シートを添付" : changed && attached ? "添付を更新" : "下書きに添付";
     button.disabled = !justClose && invalid;
@@ -388,11 +389,11 @@ const office = (() => {
     $("docEditor").focus();
   };
   function openDoc(doc) {
-    if (!discard()) return;
+    if (!discard()) return false;
     clearDocument();
     original = doc || null;
     item = doc ? {...doc} : null;
-    stored = item?.text;
+    stored = item?.unsaved ? null : item?.text;
     const start = !item;
     $("docStart").hidden = !start;
     $("docControls").hidden = $("docContent").hidden = $("docFooter").hidden = start;
@@ -421,6 +422,7 @@ const office = (() => {
     $("docBack").textContent = doc.previous ? "前の資料" : "別の資料";
     display("preview");
     $("docClose").focus();
+    return true;
   }
   function openProjectDoc(row, catalog, previous=null) {
     const version = ++docVersion;
@@ -453,11 +455,12 @@ const office = (() => {
   viewer.onclose = clearDocument;
   $("docDisplay").onclick = ()=>display("preview");
   $("docSource").onclick = ()=>display("source");
-  $("docSave").onclick = ()=>{
+  $("docSave").onclick = async ()=>{
+    const before = item.text, source = item;
     const name = fileName(item.name.replace(/\.[^.]+$/,""));
-    if (item.kind==="markdown") saveMd(item.text,name);
-    else save(new Blob([item.text],{type:"text/plain;charset=utf-8"}),name+".txt");
-    stored = item.text;
+    const saved = await (item.kind==="markdown" ? saveMd(before,name)
+      : save(new Blob([before],{type:"text/plain;charset=utf-8"}),name+".txt"));
+    if (saved && item===source) stored = before;
   };
   $("docWord").onclick = e=>exportWord($("docArticle"),item.name.replace(/\.[^.]+$/,""),e.currentTarget);
   $("docCopy").onclick = async () => {
@@ -465,7 +468,7 @@ const office = (() => {
       const data = item.text, source = item;
       await navigator.clipboard.writeText(data);
       if (item!==source || item.text!==data) return;
-      stored = data;
+      if (!window.kisoDesktop) stored = data;
       $("docStatus").textContent = "原文をコピーしました";
     } catch { $("docError").textContent = "コピーできません。テキストを選択してください。"; }
   };
@@ -482,7 +485,8 @@ const office = (() => {
   };
   $("viewPaste").onclick = ()=>{
     const text = $("pasteMarkdown").value;
-    if (text.trim()) openDoc({name:"メモ.md",kind:"markdown",text});
+    if (text.trim() && openDoc({name:"メモ.md",kind:"markdown",text,unsaved:!!window.kisoDesktop})
+        && window.kisoDesktop) $("pasteMarkdown").value="";
   };
   $("documentFiles").onchange = async e=>{
     const selected = Array.from(e.target.files);
@@ -505,5 +509,21 @@ const office = (() => {
     finally { $("chooseDocument").disabled=false; }
   }
   return {actions,exportTable,query,afterSend,update,choose,reuse,openDoc,openFiles,openProjectDoc,find,
+    current:()=>item && {id:docVersion,name:item.name,kind:item.kind,dirty:item.text!==stored},
+    printSheet:target=>{
+      if (item?.kind==="table") {
+        const selected=sheet();
+        if (item.tables.length>1) target.append(el("h2",selected.title));
+        grid(target,selected.rows);
+      }
+    },
+    read:id=>item && id===docVersion ? item.text : null,
+    markSaved:(id,text,name)=>{
+      if (!item || id!==docVersion || item.text!==text) return;
+      stored = text;
+      if (name) item.name = $("documentTitle").textContent = name;
+      $("docStatus").textContent = "保存しました";
+      return true;
+    },
     active:()=>activeSkill, match:()=>all().map(s=>s.name)};
 })();

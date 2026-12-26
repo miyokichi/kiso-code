@@ -1,6 +1,6 @@
 """Kiso, a provider-independent assistant for documents, everyday work and code."""
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 from .agent import Agent, query
 from .config import Config, Route

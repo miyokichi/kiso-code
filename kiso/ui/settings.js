@@ -263,7 +263,10 @@ const preferences = (() => {
     dirty = false;
     cache = null;
     hideHints();
-    await refresh();
+    // Keep the form inert until the saved settings and the new session
+    // state agree. load() synchronously takes over the busy indicator.
+    busy(true, "設定を反映しています…");
+    try { await refresh(); } finally { busy(false); }
     await load(section, true);
     if (success) notice(typeof success === "function" ? success(result) : success);
     return result;
@@ -310,6 +313,7 @@ const preferences = (() => {
   });
   search.oninput = filter.onchange = safe(() => { draw(); scroller.scrollTop = 0; });
   return {register,open,close,back,edit,list,load,save,request,ask,notice,fail,safe,actionBar,footer,
+    unsaved:()=>dialog.open && dirty, working:()=>working,
     button,glyph,icon,wrap,spacer,group,fields,box,heading,chip,tip,symbol,toggle,info,card,empty,
     text,area,select,field,check,more,upload, dirty:() => { dirty = true; }};
 })();

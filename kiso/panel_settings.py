@@ -234,6 +234,8 @@ class Editor:
         applied = []
         old_data, old_env = c.data, c.dotenv
         with _lock(c.home):
+            if self.panel.native:
+                self.panel.native.check()
             if self.revision != self.version():
                 raise Notice(STALE)
             try:
@@ -269,6 +271,8 @@ class Editor:
                 self._sync_watch(applied)
             if self.dotenv:
                 self.a.policy.credential_path = self.dotenv.path
+            if applied and self.panel.native:
+                self.panel.native.changed()
 
     def save(self):
         with self.commit():

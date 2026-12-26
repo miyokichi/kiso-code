@@ -75,6 +75,7 @@ const markdown = (() => {
     return b;
   }
   function save(blob, filename) {
+    if (window.kisoDesktop) return window.kisoDesktop.download(blob, filename);
     const url = URL.createObjectURL(blob), a = el("a");
     a.href = url;
     a.download = filename;
@@ -82,6 +83,7 @@ const markdown = (() => {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
+    return true;
   }
   function fileName(title) {
     return (title || "").replace(/[\\/:*?"<>|\p{C}]/gu, "-").replace(/^[. ]+|[. ]+$/g, "").slice(0, 70) || "Kiso";

@@ -219,6 +219,7 @@ class Control:
         self.thread = None
         self.closing = False
         self.desktop = False
+        self.native = None
         self.catalog = None
         self.listing = False
         self.scanning = False
@@ -586,6 +587,15 @@ class Control:
                     self.record({"type": "change"})
 
     def action(self, path, obj):
+        if self.native and path in {
+            "/api/settings",
+            "/api/query",
+            "/api/model",
+            "/api/select-model",
+            "/api/mode",
+            "/api/models",
+        }:
+            self.native.check()
         if path == "/api/settings":
             return self.settings(obj)
         if path == "/api/import":
@@ -661,8 +671,9 @@ class Control:
                 commands = command_catalog(self.agent, COMMANDS)
                 if "search" in commands:
                     commands["search"] = "この会話の過去の発言を検索します。例  /search 設定"
+                    shortcut = "Ctrl+Shift+P" if self.native else "Ctrl+P"
                     commands["map"] = (
-                        "ファイルやコード定義の行範囲を表示します。Ctrl+P で選択できます"
+                        f"ファイルやコード定義の行範囲を表示します。{shortcut} で選択できます"
                     )
                 return {"commands": commands}
             elif path in ("/api/query", "/api/model", "/api/select-model"):
@@ -816,6 +827,10 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlsplit(self.path)
         if self.command == "GET" and parsed.path == "/":
             nonce = secrets.token_hex(16)
+            if control.native:
+                from .desktop.runtime import desktop_html
+
+                HTML = desktop_html()
             return self.reply(200, HTML.replace("__NONCE__", nonce), nonce)
         if not hmac.compare_digest(
             self.headers.get("Authorization", "").encode(), ("Bearer " + control.token).encode()
@@ -888,12 +903,19 @@ def serve(argv):
 def serve_options(ns):
     from .cli import configuration, make_options, open_agent
 
+    if ns.web:
+        ns.desktop = True
     if ns.prompt or ns.background or ns.execute:
         raise KisoError("Send the initial prompt from the control panel")
     if ns.remote_control:
         ns.name = ns.remote_control
     if ns.remote_control_session_name_prefix and not ns.name and not (ns.resume or ns.latest):
         ns.name = ns.remote_control_session_name_prefix + "-" + uid()[:8]
+    if ns.desktop and not ns.web:
+        from . import desktop
+
+        if desktop.installed():
+            return desktop.launch(ns)
     c = configuration(ns)
     options = make_options(c, ns)
     options.partial = True

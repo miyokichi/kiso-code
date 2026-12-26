@@ -448,7 +448,7 @@ async function copyText(text){
  catch{toast('コピーできません。テキストを選択してください。')}
 }
 function sidebar(open){
- const show=open&&mobile.matches;
+ const show=open&&(mobile.matches||!!window.kisoDesktop);
  $('sidebar').classList.toggle('show',show);$('shade').hidden=!show;
  $('toggle').setAttribute('aria-expanded',String(show));main.inert=show;
  if(show)$('closeSide').focus();

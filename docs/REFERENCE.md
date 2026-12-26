@@ -6,7 +6,7 @@
 
 | 対象 | 公開名 | 同名の登録 | 同名登録なし | Kiso にのみ登録された名前 |
 | --- | ---: | ---: | ---: | ---: |
-| [CLI の長いオプション](https://code.claude.com/docs/en/cli-reference) | 83 | 82 | 1 | 57 |
+| [CLI の長いオプション](https://code.claude.com/docs/en/cli-reference) | 83 | 82 | 1 | 58 |
 | [スラッシュコマンド](https://code.claude.com/docs/en/commands) | 132 | 118 | 14 | 61 |
 | [組み込みツール](https://code.claude.com/docs/en/tools-reference) | 60 | 57 | 3 | 4 |
 | [フックイベント](https://code.claude.com/docs/en/hooks) | 35 | 35 | 0 | 0 |
@@ -23,7 +23,7 @@
 
 ### Kiso 側だけにある名前
 
-`--allow-remote-bench` `--allowed-tools` `--api-key-env` `--ask-tools` `--auto-route` `--await-initialize` `--backend` `--background` `--background-timeout` `--base-url` `--bench-guided` `--bench-runs` `--code-mode` `--context-window` `--cwd` `--demo` `--disallowed-tools` `--env-file` `--fix-attempts` `--help` `--history-policy` `--home` `--implementation-model` `--initialize-fields` `--link-pr` `--literal-model` `--local-models-only` `--max-depth` `--max-tokens` `--no-auto-route` `--no-color` `--no-env-file` `--no-file-mentions` `--no-stream` `--output-style` `--plan-mode-instructions` `--plan-model` `--plugin-dir-no-mcp` `--port` `--prices` `--provider` `--rc` `--require-tools` `--research-model` `--retries` `--review-model` `--sandbox` `--script` `--strip-thinking` `--temperature` `--timeout` `--tool-format` `--trust-project` `--tui` `--tuning` `--verify` `--verify-command`
+`--allow-remote-bench` `--allowed-tools` `--api-key-env` `--ask-tools` `--auto-route` `--await-initialize` `--backend` `--background` `--background-timeout` `--base-url` `--bench-guided` `--bench-runs` `--code-mode` `--context-window` `--cwd` `--demo` `--disallowed-tools` `--env-file` `--fix-attempts` `--help` `--history-policy` `--home` `--implementation-model` `--initialize-fields` `--link-pr` `--literal-model` `--local-models-only` `--max-depth` `--max-tokens` `--no-auto-route` `--no-color` `--no-env-file` `--no-file-mentions` `--no-stream` `--output-style` `--plan-mode-instructions` `--plan-model` `--plugin-dir-no-mcp` `--port` `--prices` `--provider` `--rc` `--require-tools` `--research-model` `--retries` `--review-model` `--sandbox` `--script` `--strip-thinking` `--temperature` `--timeout` `--tool-format` `--trust-project` `--tui` `--tuning` `--verify` `--verify-command` `--web`
 
 
 ## スラッシュコマンド

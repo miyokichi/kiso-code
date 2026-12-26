@@ -344,9 +344,26 @@ def wheel(path, base, version):
     with zipfile.ZipFile(path) as z:
         filename = next(name for name in z.namelist() if name.endswith(".dist-info/METADATA"))
         meta = email.message_from_bytes(z.read(filename))
+        deps = meta.get_all("Requires-Dist", [])
         verify(
-            not meta.get_all("Requires-Dist") and meta["Version"] == version,
-            "Unexpected wheel metadata",
+            meta["Version"] == version
+            and len(deps) == 1
+            and meta.get_all("Provides-Extra") == ["desktop"]
+            and re.fullmatch(
+                r"""pyside6\s*(?:\([^)]*\)|[<>=~!0-9., ]+)\s*;\s*extra\s*==\s*["']desktop["']""",
+                deps[0],
+                re.IGNORECASE,
+            ),
+            "Only the optional desktop extra may require PySide6",
+        )
+        entries = z.read(filename.removesuffix("METADATA") + "entry_points.txt").decode()
+        verify(
+            "[gui_scripts]" in entries
+            and "kiso-desktop = kiso.desktop:main" in entries
+            and {"kiso/desktop/window.py", "kiso/ui/desktop.js", "kiso/ui/desktop.css"}.issubset(
+                z.namelist()
+            ),
+            "Missing desktop launcher or assets",
         )
     target = base / "installed"
     run(
@@ -393,6 +410,16 @@ def wheel(path, base, version):
         [sys.executable, "-S", "-c", "import kiso; print(kiso.__file__)"], cwd=base, env=env
     ).strip()
     verify(Path(loc).resolve().is_relative_to(target), loc)
+    run(
+        [
+            sys.executable,
+            "-S",
+            "-c",
+            "from kiso.desktop.runtime import desktop_html; assert 'window.kisoDesktop =' in desktop_html()",
+        ],
+        cwd=base,
+        env=env,
+    )
     print("Offline wheel install and console entry point OK", flush=True)
 
 

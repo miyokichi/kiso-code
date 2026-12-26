@@ -236,7 +236,7 @@
 
 ## 起動オプション
 
-`kiso help options` で 130 件を表示します。
+`kiso help options` で 131 件を表示します。
 
 | 入力 | 説明 | 別名 |
 |---|---|---|
@@ -301,7 +301,8 @@
 | `--exec COMMAND` | バックグラウンドで指定の外部コマンドを実行する。--bg が必要 | — |
 | `--background-timeout 値` | バックグラウンド作業の完了を待つ秒数 | — |
 | `--remote-control [NAME]` | ローカルの操作画面を開始する | `--rc` |
-| `--desktop` | デスクトップ向けにローカルブラウザの操作画面を開始する | — |
+| `--desktop` | デスクトップ版を起動する（PySide6 未導入時はブラウザで開く） | — |
+| `--web` | PySide6 の有無にかかわらず既定のブラウザで操作画面を開く | — |
 | `--remote-control-session-name-prefix PREFIX` | ローカル操作画面用のセッション名に接頭辞を付ける | — |
 | `--cloud` | 自分で設定した外部の Kiso リレーに依頼する | `--remote` |
 | `--environment NAME` | 使用する Kiso リレーの構成名 | — |

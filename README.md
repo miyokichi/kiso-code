@@ -1,18 +1,28 @@
 # Kiso Code
 
-**ブラウザで、文書の下書き、表の集計、コードの読み書きができるローカルアシスタントです。** OpenAI、Anthropic、Gemini、Ollama、互換 API などの接続先を切り替えられます。Python 3.11 以降の標準ライブラリで動きます。
+**デスクトップとブラウザで使えるローカルアシスタントです。** 文書の下書き、表の集計、コードの読み書きなどを、OpenAI、Anthropic、Gemini、Ollama、互換 API などに依頼できます。Python 3.11 以降に対応しています。
 
-[ブラウザで設定する](docs/SETTINGS.md) · [業務スキルと資料の使い方](docs/WORKSPACE.md) · [画面と操作](docs/WORKFLOWS.md) · [モデル設定](docs/MODELS.md) · [変更履歴](CHANGELOG.md)
+[デスクトップ版の操作ガイド](docs/DESKTOP.md) · [接続先・拡張機能の設定](docs/SETTINGS.md) · [業務スキルと資料](docs/WORKSPACE.md) · [使い方](docs/WORKFLOWS.md) · [モデル設定](docs/MODELS.md) · [変更履歴](CHANGELOG.md)
 
-![Kiso Code のブラウザ版。資料を添付したり、議事録・メール作成・資料の要約を選んだりできる初期画面](docs/assets/panel.png)
+[![Kiso Code のデスクトップ版。左側に会話履歴と接続先、中央に会話タブ、上部にファイルや編集のメニュー](docs/assets/desktop.png)](docs/DESKTOP.md)
 
-## 0.5.0 の設定画面
+## デスクトップ版を起動する
 
-右上の **設定** を開くと、接続先、スキル、ツール、MCP、プラグインを管理できます。**接続先 → 追加** からサービスを選び、**接続確認・モデルを取得** でモデルを選んで **保存して使う** を押してください。新しく入力した API キーは `.env` に保存します。
+[uv](https://docs.astral.sh/uv/getting-started/installation/) を用意し、ソースのフォルダで実行します。
 
-[![接続先と使用中のモデルを管理するブラウザ画面](docs/assets/settings.png)](docs/SETTINGS.md)
+```sh
+uv run --locked --extra desktop kiso-desktop
+```
 
-## ブラウザでできること
+初回に PySide6 と Qt WebEngine が入ります。Windows では `uv sync --locked --extra desktop` を一度実行すると、Python に関連付けられた [Kiso.pyw](Kiso.pyw) のダブルクリックでも起動できます。モデルを使わずに試すには起動コマンドの末尾に `--demo` を付けます。
+
+- **ファイル → 資料を開く** で文書を確認します。Markdown やテキストは編集し、**保存** できます。モデルに渡す場合は **下書きに添付** して送信します。
+- **会話 → 履歴を検索** で過去の会話を再開します。複数の会話はタブで切り替えられます。
+- **設定** から接続先、スキル、ツール、MCP、プラグインを管理できます。**接続先 → 追加** でサービスを選び、**接続確認・モデルを取得** でモデルを選んで **保存して使う** を押します。新しく入力した API キーは `.env` に保存します。
+
+メニュー、ツールバー、会話履歴、タブ、ファイル選択や印刷には Qt を使います。会話、資料、設定の画面は Qt WebEngine に組み込み、ブラウザ版と共通化しています。
+
+## 画面でできること
 
 | 目的 | 画面での操作 |
 | --- | --- |
@@ -30,24 +40,21 @@
 
 ## ブラウザで始める
 
-ソースを展開したフォルダで [Kiso.pyw](Kiso.pyw) を Python 3.11 以降で開きます。Windows で `.pyw` が Python に関連付けられていれば、ダブルクリックで起動できます。
-
-[uv](https://docs.astral.sh/uv/getting-started/installation/) を使う場合は次の手順です。すでにソースがある場合はフォルダを開き、最後の 2 行を実行します。
+Python の標準ライブラリだけで起動できます。ソースを展開したフォルダで `python -m kiso --web` または次のコマンドを実行します。
 
 ```sh
-git clone https://github.com/miyokichi/kiso-code.git
-cd kiso-code
-uv sync --locked
-uv run kiso --desktop
+uv run --locked kiso --web
 ```
 
-通常の対話環境なら `uv run kiso` だけでもブラウザが開きます。自動で開けない場合は表示されたローカル URL を同じ PC のブラウザで開いてください。URL は共有しないでください。終了はサイドバーの **Kiso を終了** です。タブを閉じるだけではサーバーが動き続けます。
+[ブラウザ版の画面例](docs/assets/panel.png) · [接続先の設定例](docs/assets/settings.png)
 
-まずは **資料 → 記入例 → 表示する** で表の表示や Word 保存を試せます。初回起動時には uv が必要に応じて Python とビルド用の setuptools を用意します。実行時の追加 Python パッケージは 0 件です。Markdown の解析には同梱の [Marked](kiso/ui/MARKED-LICENSE.txt) を使用し、CDN や Node.js のインストールは不要です。
+自動で開けない場合は表示されたローカル URL を同じ PC のブラウザで開いてください。URL は共有しないでください。終了はサイドバーの **Kiso を終了** です。ブラウザのタブを閉じるだけではサーバーが動き続けます。
+
+両方の画面で **資料 → 記入例 → 表示する** から表の表示や Word 保存を試せます。Markdown の解析には同梱の [Marked](kiso/ui/MARKED-LICENSE.txt) を使用し、CDN や Node.js のインストールは不要です。`kiso --desktop` は PySide6 の導入時にデスクトップ版を起動し、未導入時にはブラウザを開きます。
 
 ### API キーを設定する
 
-[設定画面の操作例](docs/SETTINGS.md) から、キーの保存、接続テスト、モデル変更までブラウザで行えます。ローカルの Ollama や LM Studio は通常キー不要です。キーを手作業で設定する場合は、次の手順も使えます。
+[設定画面の操作例](docs/SETTINGS.md) から、キーの保存、接続テスト、モデル変更まで画面上で行えます。ローカルの Ollama や LM Studio は通常キー不要です。キーを手作業で設定する場合は、次の手順も使えます。
 
 #### .env を自分で編集する場合
 
@@ -92,11 +99,11 @@ python3 kiso.pyz --bare --demo -p --no-session-persistence 'ファイルを一�
 ソースから `python3 -m kiso` でも実行できます。ビルド済み wheel をインストールする場合は次の手順です。
 
 ```sh
-python3 -m pip install --no-index --no-deps ./kiso_code-0.5.0-py3-none-any.whl
+python3 -m pip install --no-index --no-deps ./kiso_code-0.6.0-py3-none-any.whl
 kiso doctor
 ```
 
-このほか、ソースのルートで `python3 -m pip install .` を実行できます。ソースからのビルドには setuptools が必要です。単体版とビルド済み wheel の実行時に追加の Python パッケージはありません。
+このほか、ソースのルートで `python3 -m pip install .` を実行できます。ソースからのビルドには setuptools が必要です。標準構成では追加の実行時依存はありません。デスクトップ版を使う場合は `python3 -m pip install '.[desktop]'` を実行します。
 
 ### モデルなしでファイル編集と取り消しを試す
 
@@ -198,7 +205,7 @@ Kiso は Claude Code の公開ドキュメントを参考に独自実装して�
 
 | やりたいこと | 操作例 |
 | --- | --- |
-| 対話する | ブラウザで `kiso --desktop`。以前の対話環境を明示する場合は `kiso run` |
+| 対話する | デスクトップ版は `kiso-desktop`、ブラウザ版は `kiso --web` |
 | 調査だけ行う | `kiso --permission-mode plan` または `/plan 移行手順を調べて` |
 | ファイルを渡す | `@src/main.py`、`@"space name.txt"` |
 | シェルを明示的に実行する | `!git status --short`。通常の許可判定を通ります |
@@ -223,7 +230,7 @@ Kiso は Claude Code の公開ドキュメントを参考に独自実装して�
 
 ### ブラウザから操作する
 
-`kiso --desktop --demo` は固定応答でモデルを使わずに試すための起動方法です。`--bare` を指定すると組み込みスキルが読み込まれません。資料の表示や集計は使えます。[業務スキルと資料](docs/WORKSPACE.md)を参照してください。
+`kiso --web --demo` は固定応答でモデルを使わずに試すための起動方法です。`--bare` を指定すると組み込みスキルが読み込まれません。資料の表示や集計は使えます。[業務スキルと資料](docs/WORKSPACE.md)を参照してください。
 
 Ctrl+K または ⌘K でコマンドやスキルを検索できます。「変更」では会話内と Git の差分を切り替え、「検証」ではテスト実行と失敗時の修正を選べます。詳しくは[画面の使い方](docs/WORKFLOWS.md#ブラウザ)を参照してください。
 

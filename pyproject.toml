@@ -4,14 +4,20 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kiso-code"
-version = "0.5.0"
-description = "Local browser assistant for documents, everyday work and coding with swappable models"
+version = "0.6.0"
+description = "Local desktop and browser assistant for documents, everyday work and coding with swappable models"
 requires-python = ">=3.11"
 readme = "README.md"
 dependencies = []
 
+[project.optional-dependencies]
+desktop = ["PySide6>=6.8,<7"]
+
 [project.scripts]
 kiso = "kiso.cli:main"
+
+[project.gui-scripts]
+kiso-desktop = "kiso.desktop:main"
 
 [tool.setuptools.packages.find]
 include = ["kiso*"]

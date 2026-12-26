@@ -4,7 +4,7 @@
 
 ## GitHub Actions
 
-[CI の定義](../.github/workflows/ci.yml) は main への push、プルリクエスト、手動実行が対象です。Ubuntu 上で Python 3.11、3.12、3.13、3.14 を個別に実行し、コマンド早見表と登録名、固定応答による `bench` の採点も確認します。別のジョブで Chromium の PC とモバイルの操作を検査します。アクションはコミットに固定し、リポジトリの権限は読み取りのみに設定しています。
+[CI の定義](../.github/workflows/ci.yml) は main への push、プルリクエスト、手動実行が対象です。Ubuntu 上で Python 3.11、3.12、3.13、3.14 を個別に実行し、コマンド早見表と登録名、固定応答による `bench` の採点も確認します。別のジョブで Chromium の PC とモバイルの操作、PySide6 のデスクトップ操作を検査します。アクションはコミットに固定し、リポジトリの権限は読み取りのみに設定しています。
 
 合格後、Python 3.12 でソース・wheel・zipapp を作り、隔離環境でのオフライン起動と再ビルドを確認します。main への push の場合、成功した実行結果の Artifacts に 14 日間保存します。パッケージレジストリへの公開処理は含みません。
 
@@ -52,17 +52,43 @@ sha256sum -c SHA256SUMS.txt
 | --- | --- |
 | `kiso.pyz` | Python で直接実行できる単一ファイル。本体の Python コード、起動処理とブラウザ用ファイルを格納 |
 | `kiso-code-source.zip` | 本体、テスト、例、検証用スクリプト、ドキュメント。展開先に `kiso-code/` を作成 |
-| `kiso_code-0.5.0-py3-none-any.whl` | ライブラリと `kiso` コマンドをインストールする場合 |
+| `kiso_code-0.6.0-py3-none-any.whl` | ライブラリ、`kiso` と `kiso-desktop` をインストールする場合 |
 | `SHA256SUMS.txt` | 上記の各ファイルの SHA-256。信頼できる経路で取得した値と比較します |
 
 [scripts/check_release.py](../scripts/check_release.py) は**信頼した配布物のみ**で実行してください。ファイルのハッシュ、ZIP の整合性とパス、JSON、文書リンク、オフラインの Python 例を確認した後、一時領域で次の処理を行います。
 
 1. 単体版を `python -I -S` で起動し、デモ、編集、バックエンド変更と再開、復元のプレビューと実行、構造化出力、バックグラウンド処理を検査します。POSIX 環境では固定応答を使い、バックグラウンド実行の `/verify --fix` でテスト失敗、テキストの修正、合格の順になることも確認します。
-2. wheel がある場合は依存パッケージが宣言されていないことを確認し、`pip --no-index --no-deps --target` で一時領域にだけ導入してコマンドを実行します。
+2. wheel がある場合は追加の実行時依存が任意の `desktop` 構成の PySide6 だけであることを確認し、`pip --no-index --no-deps --target` で一時領域にだけ導入してコマンドを実行します。
 3. 同梱ソースだけから全配布物を再ビルドし、ハッシュがすべて一致するか確認します。圧縮ライブラリ、Python、ビルドツールの版が変わると差が出る場合があります。
 4. `--tests` があれば ZIP 内のソースからユニット・統合試験も実行します。
 
+## デスクトップの操作テスト
+
+[デスクトップ版](DESKTOP.md) のテストには PySide6 とディスプレイを使います。実際のキーや課金モデルは不要です。テストで使う設定、履歴、`.env` は一時フォルダに作ります。クリップボードがテスト用の文章に変わるため、開発環境では仮想ディスプレイを推奨します。
+
+```sh
+uv run --locked --extra desktop python -B scripts/check_desktop.py
+```
+
+Linux の仮想ディスプレイで画面や PDF を保存する例です。`xvfb-run`、`xauth`、日本語フォント、Qt 用のシステムライブラリ、PDF の確認には `poppler-utils` が必要です。
+
+```sh
+QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu --disable-background-networking" \
+  xvfb-run -a -s "-screen 0 1600x1000x24" uv run --locked --extra desktop \
+  python -B scripts/check_desktop.py --screens /tmp/kiso-desktop
+pdftotext /tmp/kiso-desktop/sheet.pdf - | grep Item082
+```
+
+[操作テスト](../scripts/check_desktop.py) は Qt のイベントループで実ウィンドウを開き、キーボード、コピー、保存、会話、接続設定を操作します。ファイル選択と印刷先はテスト用に差し替えます。印刷は Qt の PDF 出力で検証し、実機のプリンターには送りません。[標準ライブラリだけで動く試験](../tests/test_desktop.py) は、ブラウザ起動との切り替え、履歴、直接保存の条件、別タブとの分離、サーバー終了処理を検証します。
+
 ## 検証記録
+
+### 0.6.0
+
+- Linux 上で Python 3.11〜3.14 の標準構成で各 477 件のテスト、登録名チェック、固定応答ベンチマークを検証しました。
+- デスクトップ版の検証環境は Linux、Xvfb、Python 3.12 と PySide6 6.12.1、Python 3.11 と PySide6 6.8.3 です。ブラウザ版は Chromium で PC とスマートフォン幅を確認しました。
+- 実アカウント、実課金、Windows・macOS の実機、物理プリンターは検証していません。
+
 
 ### 0.5.0
 

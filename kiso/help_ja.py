@@ -365,7 +365,8 @@ background  別プロセスで依頼を開始し、セッション ID を返す
 execute  バックグラウンドで指定の外部コマンドを実行する。--bg が必要
 background_timeout  バックグラウンド作業の完了を待つ秒数
 remote_control  ローカルの操作画面を開始する
-desktop  デスクトップ向けにローカルブラウザの操作画面を開始する
+desktop  デスクトップ版を起動する（PySide6 未導入時はブラウザで開く）
+web  PySide6 の有無にかかわらず既定のブラウザで操作画面を開く
 remote_control_session_name_prefix  ローカル操作画面用のセッション名に接頭辞を付ける
 cloud  自分で設定した外部の Kiso リレーに依頼する
 environment  使用する Kiso リレーの構成名

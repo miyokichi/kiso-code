@@ -137,14 +137,16 @@ Git で管理している場所では `/diff` で作業ツリー全体を確認�
 
 `importClaudeUserSettings` を有効にすると `~/.claude/keybindings.json` の対応する操作も先に読みます。プロジェクト側のファイルは読みません。`--bare`、`--safe-mode`、または `--setting-sources` から `user` を外した場合は既定のキーで動作します。
 
-### ローカルのブラウザ画面
+### ローカルの操作画面
+
+[デスクトップ版](DESKTOP.md) は `uv run --locked --extra desktop kiso-desktop` で起動します。メニューの **ファイル → 終了** またはウィンドウを閉じる操作で、すべてのタブのローカルサーバーも終了します。以下はブラウザ版の例です。
 
 ```sh
-kiso --desktop --demo
-kiso --desktop --settings examples/settings.json --backend local --port 8765
+kiso --web --demo
+kiso --web --settings examples/settings.json --backend local --port 8765
 ```
 
-上記はどちらか 1 行を使います。通常の対話環境で `kiso` だけを実行してもブラウザが開きます。ソースの `Kiso.pyw` からも起動できます。`--desktop` では、指定がなければ空きポートを使います。終了はサイドバーの「Kiso を終了」です。タブを閉じてもサーバーは停止しません。`kiso serve --port 0` の場合は表示された秘密の URL を手元で開き、起動した端末で Ctrl+C を押して終了します。URL はセッションの操作権を与えるので、転送や画面共有に注意してください。
+上記はどちらか 1 行を使います。通常の対話環境での `kiso`、`kiso --desktop`、ソースの `Kiso.pyw` では PySide6 があればデスクトップ版が開きます。`--web` では、指定がなければ空きポートを使います。終了はサイドバーの「Kiso を終了」です。タブを閉じてもサーバーは停止しません。`kiso serve --port 0` の場合は表示された秘密の URL を手元で開き、起動した端末で Ctrl+C を押して終了します。URL はセッションの操作権を与えるので、転送や画面共有に注意してください。
 
 ![ローカルセッションの画面](assets/panel.png)
 

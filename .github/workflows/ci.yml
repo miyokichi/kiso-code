@@ -48,7 +48,7 @@ jobs:
           uv run --locked kiso bench fixture
 
   panel:
-    name: Desktop and mobile UI
+    name: Browser UI on desktop and mobile
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -64,9 +64,40 @@ jobs:
           python -m playwright install --with-deps chromium
           python -B scripts/check_panel.py --bundled
 
+  desktop:
+    name: PySide6 desktop UI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      QTWEBENGINE_CHROMIUM_FLAGS: "--disable-gpu --disable-background-networking"
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      QT_QUICK_BACKEND: software
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Install desktop environment
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth fonts-noto-cjk \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 \
+            libxcb-xinerama0 libxkbcommon-x11-0 libegl1 libgbm1 libnss3 libasound2t64 \
+            libxcomposite1 libxdamage1 libxrandr2 libxtst6 libx11-xcb1 libgl1 poppler-utils
+          python -m pip install "uv>=0.10,<1"
+          uv sync --locked --extra desktop --python "$(command -v python)"
+      - name: Exercise native controls and inspect the exported sheet
+        run: |
+          xvfb-run -a -s "-screen 0 1600x1000x24" uv run --locked --extra desktop \
+            python -B scripts/check_desktop.py --screens "$RUNNER_TEMP/desktop"
+          pdftotext "$RUNNER_TEMP/desktop/sheet.pdf" "$RUNNER_TEMP/desktop/sheet.txt"
+          grep -q Item082 "$RUNNER_TEMP/desktop/sheet.txt"
+
   release:
     name: Rebuild and verify distributions
-    needs: [tests, panel]
+    needs: [tests, panel, desktop]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
